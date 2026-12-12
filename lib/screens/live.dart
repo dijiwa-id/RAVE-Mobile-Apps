@@ -650,7 +650,7 @@ class _LivePlayerState extends State<LivePlayer> with WidgetsBindingObserver {
     final url = app.api.media(pb['hls_url'] as String?);
     if (url == null) return _backoffRetry();
     final old = _c;
-    final c = VideoPlayerController.networkUrl(Uri.parse(url), formatHint: VideoFormat.hls, videoPlayerOptions: VideoPlayerOptions(mixWithOthers: false));
+    final c = VideoPlayerController.networkUrl(Uri.parse(url), formatHint: VideoFormat.hls, httpHeaders: app.api.authHeaders, videoPlayerOptions: VideoPlayerOptions(mixWithOthers: false));
     try {
       await c.initialize();
     } catch (_) {

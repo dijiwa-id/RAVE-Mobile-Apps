@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../core/app_state.dart';
 import '../core/appearance.dart';
@@ -17,6 +19,7 @@ import '../widgets/links.dart';
 import '../widgets/motion.dart';
 import '../widgets/verified_badge.dart';
 import 'browse.dart';
+import 'live.dart' show fmtDateTime;
 import 'login.dart';
 import 'profile.dart';
 import 'shell.dart';
@@ -818,7 +821,9 @@ class _NotificationsPageState extends State<_NotificationsPage> {
   }
 }
 
-/// Privasi & data (UU PDP, BRD §8.2 / IAM-07): persetujuan per tujuan (PUT /v1/me/consents).
+/// Privasi & data (UU PDP, BRD §8.2 / IAM-07): persetujuan per tujuan (PUT /v1/me/consents), riwayat consent
+/// (GET /v1/me/consents/history) dan unduh data pribadi (GET /v1/me/export → berkas JSON lewat lembar bagikan sistem).
+/// Setara web pages/fan/Settings.tsx.
 class _PrivacyPage extends StatefulWidget {
   const _PrivacyPage();
   @override
@@ -828,6 +833,12 @@ class _PrivacyPage extends StatefulWidget {
 class _PrivacyPageState extends State<_PrivacyPage> {
   static const purposes = ['personalization', 'ads', 'marketing', 'aggregate_sharing'];
   Map<String, bool>? granted;
+
+  /// Riwayat consent: null = belum dimuat; dimuat saat panel dibuka, dimuat ulang setelah toggle berhasil.
+  bool _historyOpen = false;
+  List<Json>? _history;
+  bool _historyFailed = false;
+  bool _exporting = false;
 
   @override
   void initState() {
@@ -848,6 +859,7 @@ class _PrivacyPageState extends State<_PrivacyPage> {
     setState(() => granted![p] = v);
     try {
       await app.api.put('/v1/me/consents', {'purpose': p, 'granted': v});
+      if (_historyOpen) unawaited(_loadHistory());
     } catch (e) {
       if (!mounted) return;
       setState(() => granted![p] = !v);
@@ -855,10 +867,78 @@ class _PrivacyPageState extends State<_PrivacyPage> {
     }
   }
 
+  Future<void> _loadHistory() async {
+    final api = App.read(context).api;
+    setState(() => _historyFailed = false);
+    try {
+      final j = await api.get('/v1/me/consents/history', query: {'limit': '50'});
+      final rows = [for (final r in (j['data'] as List? ?? const [])) if (r is Map) Json.from(r)];
+      if (mounted) setState(() => _history = rows);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _historyFailed = true);
+      toastError(context, e);
+    }
+  }
+
+  void _toggleHistory() {
+    setState(() => _historyOpen = !_historyOpen);
+    if (_historyOpen) _loadHistory();
+  }
+
+  Future<void> _export() async {
+    if (_exporting) return;
+    final app = App.read(context);
+    final s = app.s;
+    setState(() => _exporting = true);
+    try {
+      final data = await app.api.get('/v1/me/export');
+      final bytes = utf8.encode(const JsonEncoder.withIndent('  ').convert(data));
+      final d = DateTime.now();
+      String two(int n) => n.toString().padLeft(2, '0');
+      final name = 'rave-data-${d.year}-${two(d.month)}-${two(d.day)}.json';
+      final r = await SharePlus.instance.share(ShareParams(
+        subject: s.exportTitle,
+        files: [XFile.fromData(bytes, mimeType: 'application/json', name: name)],
+        fileNameOverrides: [name],
+      ));
+      if (mounted && r.status != ShareResultStatus.dismissed) showToast(context, s.exportDone, kind: ToastKind.ok);
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final s = App.of(context).s;
+    final app = App.of(context);
+    final s = app.s;
+    final rc = context.rc;
     final g = granted;
+    final h = _history;
+    Widget historyBody() {
+      if (h == null) {
+        return _historyFailed
+            ? Align(alignment: Alignment.centerLeft, child: OutlineButton(label: s.retry, onTap: _loadHistory))
+            : const Center(child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)));
+      }
+      if (h.isEmpty) return Text(s.historyEmpty, style: Rave.body(size: 13, color: rc.muted));
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final r in h)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: Text(s.consentLabel('${r['purpose']}'), style: Rave.body(size: 13, weight: FontWeight.w600))),
+              const SizedBox(width: 10),
+              Text(r['granted'] == true ? s.consentGranted : s.consentRevoked, style: Rave.body(size: 12.5, weight: FontWeight.w700, color: r['granted'] == true ? rc.accent : rc.muted)),
+              const SizedBox(width: 10),
+              Text(fmtDateTime(r['created_at'] as String?, s.id), style: Rave.body(size: 12, color: rc.muted)),
+            ]),
+          ),
+      ]);
+    }
+
     return _SubPage(title: s.privacy, intro: s.privacyHint, children: [
       SettingsSection(title: s.consentsTitle, icon: Icons.shield_rounded, rows: [
         for (final p in purposes)
@@ -867,6 +947,21 @@ class _PrivacyPageState extends State<_PrivacyPage> {
             desc: s.consentDesc(p),
             trailing: RaveSwitch(label: s.consentLabel(p), value: g?[p] ?? false, onChanged: g == null ? null : (v) => _set(p, v)),
           ),
+        SettingsRow(
+          label: s.historyTitle,
+          desc: s.historyDesc,
+          trailing: OutlineButton(label: _historyOpen ? s.historyHide : s.historyShow, onTap: _toggleHistory, active: _historyOpen),
+          below: _historyOpen ? historyBody() : null,
+        ),
+      ]),
+      SettingsSection(title: s.exportTitle, icon: Icons.download_rounded, rows: [
+        SettingsRow(
+          label: s.exportTitle,
+          desc: s.exportDesc,
+          trailing: _exporting
+              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+              : OutlineButton(label: s.exportCta, onTap: _export),
+        ),
       ]),
     ]);
   }

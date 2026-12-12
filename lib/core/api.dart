@@ -50,6 +50,8 @@ class Api extends ChangeNotifier {
   Me? user;
 
   bool get authed => _access != null;
+  /// Bearer untuk pemutar HLS siaran bertiket (token pemutaran terikat akun; server menolak tanpa Bearer akun yang sama).
+  Map<String, String> get authHeaders => _access == null ? const {} : {'Authorization': 'Bearer $_access'};
 
   /// Uji tata letak keadaan masuk tanpa jaringan/secure storage.
   @visibleForTesting

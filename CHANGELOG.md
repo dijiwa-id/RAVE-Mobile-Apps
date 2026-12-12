@@ -6,6 +6,17 @@ tag git `mobile-vX.Y.Z`. Kompatibel dengan API gateway RAVE `/v1`.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-12
+
+### Ditambahkan
+- Privasi & data (UU PDP, paritas web #23): riwayat consent (Tampilkan/Sembunyikan, dimuat ulang setelah toggle) dan **Unduh data pribadiku** — `GET /v1/me/export` disimpan sebagai `rave-data-YYYY-MM-DD.json` lalu dibuka di lembar bagikan sistem (batas 1×/5 menit, pesan server ditampilkan).
+
+### Diperbaiki
+- Siaran live bertiket: pemutar HLS mengirim Bearer akun (token pemutaran terikat akun sejak #14) — sebelumnya 403.
+
+### Diubah
+- Server default produksi: `https://rave.dijiwa.web.id`.
+
 ## [0.3.2] - 2026-11-27
 
 ### Diperbaiki

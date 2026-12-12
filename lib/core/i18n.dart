@@ -320,6 +320,18 @@ class S {
         _ => _('Statistik pendengar tanpa identitas untuk membantu artis & promotor.', 'Anonymous listener stats to help artists & promoters.'),
       };
   String get consentsTitle => _('Persetujuan penggunaan data', 'Data use consents');
+  String get historyTitle => _('Riwayat consent', 'Consent history');
+  String get historyDesc => _('Catatan kapan kamu memberi atau mencabut persetujuan.', 'A record of when you granted or withdrew consent.');
+  String get historyShow => _('Tampilkan', 'Show');
+  String get historyHide => _('Sembunyikan', 'Hide');
+  String get historyEmpty => _('Belum ada perubahan consent.', 'No consent changes yet.');
+  String get consentGranted => _('Diizinkan', 'Granted');
+  String get consentRevoked => _('Dicabut', 'Withdrawn');
+  String get exportTitle => _('Unduh data pribadiku', 'Download my personal data');
+  String get exportDesc => _('Salinan data akunmu (profil, consent, pustaka, riwayat dengar, notifikasi, tagihan, tiket) dalam satu berkas JSON. Dibatasi sekali tiap beberapa menit.',
+      'A copy of your account data (profile, consents, library, listening history, notifications, invoices, tickets) as one JSON file. Limited to once every few minutes.');
+  String get exportCta => _('Unduh data', 'Download data');
+  String get exportDone => _('Data pribadi siap dibagikan/disimpan.', 'Personal data ready to share/save.');
   // Halaman Pengaturan (tata letak daftar)
   String get sectionAccountSecurity => _('Akun & keamanan', 'Account & security');
   String get sectionNotifPrivacy => _('Notifikasi & privasi', 'Notifications & privacy');
