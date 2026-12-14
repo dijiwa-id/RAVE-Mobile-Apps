@@ -119,4 +119,15 @@ void main() {
       expect(act(false, AudioInterruptionType.pause, playing: false), FocusAction.none);
     });
   });
+
+  group('Headset dicabut (becoming noisy)', () {
+    final t0 = DateTime(2026, 12, 14, 16, 33, 55);
+    test('earphone BT tersambung lalu langsung putus (< 3 dtk) → tidak dijeda', () {
+      expect(Player.noisyIsFlap(now: t0.add(const Duration(milliseconds: 600)), lastOutputAdded: t0), isTrue);
+    });
+    test('earphone dilepas setelah dipakai → dijeda', () {
+      expect(Player.noisyIsFlap(now: t0.add(const Duration(minutes: 5)), lastOutputAdded: t0), isFalse);
+      expect(Player.noisyIsFlap(now: t0, lastOutputAdded: null), isFalse);
+    });
+  });
 }

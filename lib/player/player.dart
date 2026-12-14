@@ -290,10 +290,26 @@ class Player extends ChangeNotifier {
       // Turun ke Gratis / keluar → pilihan kualitas Premium yang tersimpan dikembalikan ke auto.
       if (api.authed) unawaited(settings.enforceFreeQuality(premium: api.user?.premium ?? false));
     });
-    // Headset dicabut → jeda. Fokus audio diambil aplikasi lain → lihat [focusAction].
-    session.becomingNoisyEventStream.listen((_) => unawaited(pauseByUser()));
+    // Headset dicabut → jeda, kecuali putus-sambung sesaat (lihat [noisyIsFlap]). Fokus audio → [focusAction].
+    session.devicesChangedEventStream.listen((e) {
+      if (e.devicesAdded.any((d) => d.isOutput)) _outputAddedAt = DateTime.now();
+    });
+    session.becomingNoisyEventStream.listen((_) {
+      if (noisyIsFlap(now: DateTime.now(), lastOutputAdded: _outputAddedAt)) return;
+      unawaited(pauseByUser());
+    });
     session.interruptionEventStream.listen((e) => _onInterruption(e.begin, e.type));
   }
+
+  /// Waktu terakhir perangkat output (earphone Bluetooth/kabel) tersambung.
+  DateTime? _outputAddedAt;
+
+  /// "Headset dicabut" (ACTION_AUDIO_BECOMING_NOISY) tepat setelah perangkat output tersambung = putus-sambung sesaat
+  /// (mis. earphone Bluetooth yang menyambung lalu langsung putus lagi dalam < 1 dtk). Audio tidak sempat pindah ke
+  /// perangkat itu, jadi pemutaran tidak dijeda — tanpa ini lagu berhenti di tengah dan antrean tampak tidak berlanjut.
+  /// Earphone yang dilepas setelah dipakai (tersambung lebih lama dari [window]) tetap menjeda.
+  static bool noisyIsFlap({required DateTime now, DateTime? lastOutputAdded, Duration window = const Duration(seconds: 3)}) =>
+      lastOutputAdded != null && now.difference(lastOutputAdded) < window;
 
   // ---- Fokus audio & layanan latar belakang ----
   /// >0 selama perpindahan item (muat sesi, jeda iklan, pemulihan stream): audio_service tetap melihat "playing".
