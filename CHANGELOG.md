@@ -6,6 +6,14 @@ tag git `mobile-vX.Y.Z`. Kompatibel dengan API gateway RAVE `/v1`.
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-14
+
+### Diubah
+- Pemutar bergaya **deck vintage lusuh** setara web: tombol deck plastik dengan aus tipis, LCD bersegmen (88:88 padam)
+  dengan retak rambut & pantulan kaca, fader 3D bertutup, kenop bulat, pelat bersekrup, kaset & piringan lusuh
+  (piringan kini 5 dtk/putaran). Sedang Diputar memakai strip pelat deck (SIDE A); mini player jadi strip deck.
+- **Mode terang krem**: deck plastik krem mengikuti tema app, LCD tetap gelap.
+
 ## [0.4.1] - 2026-12-14
 
 ### Diperbaiki
