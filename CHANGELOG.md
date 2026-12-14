@@ -6,6 +6,14 @@ tag git `mobile-vX.Y.Z`. Kompatibel dengan API gateway RAVE `/v1`.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-14
+
+### Diperbaiki
+- **Lagu berhenti sendiri saat earphone Bluetooth putus-sambung sesaat**: earphone BT yang tersambung lalu langsung
+  putus (< 1 dtk) memicu sinyal "headset dicabut" sehingga lagu dijeda di tengah dan antrean album tampak tidak
+  berlanjut. Sinyal itu kini diabaikan bila perangkat output baru tersambung < 3 dtk sebelumnya; earphone yang
+  dilepas setelah dipakai tetap menjeda. Uji baru di `test/player_background_test.dart`.
+
 ## [0.4.0] - 2026-12-12
 
 ### Ditambahkan
