@@ -6,6 +6,8 @@ tag git `mobile-vX.Y.Z`. Kompatibel dengan API gateway RAVE `/v1`.
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-16
+
 ### Diubah
 - Pemutar: retak & aus deck ditipiskan (grunge halus), tetap senada web & desktop.
 - **Splash interaktif, identik di mobile & desktop**: logo resmi RAVE jatuh di atas piringan khas RAVE yang bisa diputar
