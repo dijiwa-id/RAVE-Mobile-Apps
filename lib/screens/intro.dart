@@ -13,6 +13,7 @@ import '../widgets/cassette.dart';
 import '../widgets/common.dart';
 import '../widgets/feedback.dart';
 import '../widgets/connection.dart';
+import '../widgets/motion.dart';
 import '../widgets/vinyl.dart';
 import 'login.dart';
 import 'shell.dart';
@@ -71,7 +72,8 @@ class _IntroGateState extends State<IntroGate> {
 
 // ======================================================================= SPLASH
 
-/// Splash: piringan berputar masuk, huruf R-A-V-E jatuh seperti potongan kertas ransom-note, stiker menempel.
+/// Splash (sekerangka dengan desktop): piringan berputar masuk di cahaya ungu, logo resmi RAVE jatuh & memantul,
+/// stiker menempel. Ketuk → lewati; kurangi gerakan → komposisi akhir langsung tampil sebentar.
 class Splash extends StatefulWidget {
   const Splash({super.key, required this.onDone});
   final VoidCallback onDone;
@@ -81,12 +83,31 @@ class Splash extends StatefulWidget {
 
 class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
   late final c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2300));
+  bool _started = false, _done = false, _still = false;
 
   @override
   void initState() {
     super.initState();
-    c.forward().whenComplete(widget.onDone);
+    c.addStatusListener((s) {
+      if (s == AnimationStatus.completed) _finish();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _still = RaveMotion.reduced(context);
+    if (_still) c.duration = const Duration(milliseconds: 800);
+    c.forward();
     HapticFeedback.lightImpact();
+  }
+
+  void _finish() {
+    if (_done) return;
+    _done = true;
+    widget.onDone();
   }
 
   @override
@@ -95,22 +116,23 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
     super.dispose();
   }
 
-  Animation<double> _iv(double a, double b, [Curve curve = Curves.easeOutBack]) => CurvedAnimation(parent: c, curve: Interval(a, b, curve: curve));
+  double _iv(double a, double b, [Curve curve = Curves.easeOutBack]) => _still ? 1 : Interval(a, b, curve: curve).transform(c.value);
 
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final disc = min(size.width, size.height) * 0.92;
-    const letters = ['R', 'A', 'V', 'E'];
-    const paper = [Rave.mustard, Rave.paper, Rave.purple, Rave.ink];
-    const ink = [Rave.ink, Rave.ink, Rave.paper, Rave.mustard];
-    const tilt = [-0.10, 0.07, -0.05, 0.11];
+    final logo = min(size.width * 0.80, 380.0);
     return Scaffold(
       backgroundColor: Rave.canvas,
-      body: AnimatedBuilder(
+      body: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _finish,
+        child: AnimatedBuilder(
         animation: c,
         builder: (context, _) {
-          final discIn = _iv(0.0, 0.45, Curves.easeOutCubic).value;
+          final discIn = _iv(0.0, 0.45, Curves.easeOutCubic);
+          final drop = _iv(0.30, 0.62);
           return Stack(fit: StackFit.expand, children: [
             // Latar: gradien ungu yang "menyala" dari tengah.
             DecoratedBox(
@@ -127,43 +149,25 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
               left: (size.width - disc) / 2,
               top: size.height * 0.5 - disc / 2 + (1 - discIn) * size.height * 0.6,
               child: Transform.rotate(
-                angle: c.value * pi * 3,
-                child: Opacity(opacity: discIn.clamp(0, 1), child: Vinyl(size: disc, label: Rave.mustard)),
+                angle: _still ? 0 : c.value * pi * 3,
+                child: Opacity(opacity: discIn.clamp(0, 1), child: Vinyl(size: disc, label: Rave.purple)),
               ),
             ),
-            // Huruf ransom-note jatuh bergantian.
+            // Logo resmi jatuh dari atas dengan pantulan kecil.
             Center(
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                for (var i = 0; i < 4; i++)
-                  Builder(builder: (_) {
-                    final t = _iv(0.32 + i * 0.08, 0.62 + i * 0.08).value;
-                    return Opacity(
-                      opacity: t.clamp(0, 1),
-                      child: Transform.translate(
-                        offset: Offset(0, (1 - t) * -120),
-                        child: Transform.rotate(
-                          angle: tilt[i] * (2 - t),
-                          child: Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 3),
-                            padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-                            decoration: BoxDecoration(
-                              color: paper[i],
-                              border: i == 3 ? Border.all(color: Rave.paper, width: 3) : null,
-                              boxShadow: const [BoxShadow(color: Rave.shadow, offset: Offset(4, 4))],
-                            ),
-                            child: Text(letters[i], style: Rave.poster(min(size.width * 0.2, 96), color: ink[i])),
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-              ]),
+              child: Opacity(
+                opacity: _iv(0.30, 0.42, Curves.easeOut),
+                child: Transform.translate(
+                  offset: Offset(0, (1 - drop) * -140),
+                  child: Transform.rotate(angle: (1 - drop) * -0.16, child: RaveLogoShadow(width: logo)),
+                ),
+              ),
             ),
             // Stiker menempel di bawah wordmark.
             Align(
-              alignment: const Alignment(0.35, 0.28),
+              alignment: const Alignment(0.45, 0.27),
               child: Transform.scale(
-                scale: _iv(0.72, 0.9).value.clamp(0, 2),
+                scale: _iv(0.72, 0.9).clamp(0, 2),
                 child: Transform.rotate(
                   angle: -0.08,
                   child: Container(
@@ -180,13 +184,14 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
               right: 0,
               bottom: MediaQuery.paddingOf(context).bottom + 28,
               child: Opacity(
-                opacity: _iv(0.6, 0.9, Curves.easeOut).value.clamp(0, 1),
+                opacity: _iv(0.6, 0.9, Curves.easeOut).clamp(0, 1),
                 child: Text('RV-MOBILE · ${DateTime.now().year} · DIJIWA.ID', textAlign: TextAlign.center, style: Rave.label(size: 10, color: Rave.paper.withValues(alpha: 0.55))),
               ),
             ),
             const IgnorePointer(child: Grain()),
           ]);
         },
+      ),
       ),
     );
   }
@@ -425,7 +430,7 @@ class _Welcome extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: g),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const SizedBox(height: _Ob.s),
-          Image.asset('assets/brand/rave-logo.webp', height: compact ? 24 : 28, semanticLabel: 'RAVE'),
+          _WelcomeLogo(height: compact ? 30 : 56),
           Expanded(child: Padding(padding: EdgeInsets.symmetric(vertical: compact ? _Ob.s : _Ob.l), child: const WelcomeArt())),
           _TextBlock(maxHeight: c.maxHeight * 0.62, children: [
             if (!compact) ...[
@@ -445,6 +450,54 @@ class _Welcome extends StatelessWidget {
         ]),
       );
     });
+  }
+}
+
+/// Logo resmi + bayangan sablon (offset keras) seperti elemen RAVE lain.
+class RaveLogoShadow extends StatelessWidget {
+  const RaveLogoShadow({super.key, required this.width});
+  final double width;
+
+  /// Lebar / tinggi logo.
+  static const aspect = 420 / 246;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget img({Color? color, String? label}) => Image.asset(
+          'assets/brand/rave-logo-xl.webp',
+          width: width,
+          height: width / aspect,
+          color: color,
+          filterQuality: FilterQuality.medium,
+          semanticLabel: label,
+          excludeFromSemantics: label == null,
+        );
+    final d = (width * 0.016).clamp(2.0, 6.0);
+    return Stack(clipBehavior: Clip.none, children: [
+      Positioned(left: d, top: d, child: img(color: Rave.shadow)),
+      img(label: 'RAVE'),
+    ]);
+  }
+}
+
+/// Logo di slide sambutan: jatuh & memantul sekali saat slide muncul (sama dengan splash).
+class _WelcomeLogo extends StatelessWidget {
+  const _WelcomeLogo({required this.height});
+  final double height;
+  @override
+  Widget build(BuildContext context) {
+    final logo = RaveLogoShadow(width: height * RaveLogoShadow.aspect);
+    if (RaveMotion.reduced(context)) return logo;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 900),
+      curve: const Interval(0.25, 1, curve: Curves.easeOutBack),
+      child: logo,
+      builder: (_, v, child) => Opacity(
+        opacity: v.clamp(0.0, 1.0),
+        child: Transform.translate(offset: Offset(0, (1 - v) * -40), child: Transform.rotate(angle: (1 - v) * -0.16, alignment: Alignment.centerLeft, child: child)),
+      ),
+    );
   }
 }
 

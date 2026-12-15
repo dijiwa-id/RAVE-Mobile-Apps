@@ -1,13 +1,16 @@
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
 import 'motion.dart';
+import 'wear.dart';
 
 /// Kaset pita RAVE (salinan Flutter dari web `components/fan/Cassette.tsx`, proporsi kaset kompak 400 × 256):
 /// cangkang plastik asap dengan bevel & kilau, alur pegangan, label kertas krem berpita ungu + sisi "A", jendela kaca
-/// berisi dua gulungan pita cokelat dengan hub bergigi, area head bawah, dan 5 sekrup Phillips.
+/// berisi dua gulungan pita cokelat dengan hub bergigi, area head bawah, dan 5 sekrup Phillips. Kesan vintage lusuh:
+/// label menguning sebagian (berbintik foxing, noda cincin, lipatan, sudut terkelupas); cangkang aus tipis ([paintWear]).
 ///
 /// Digambar dalam tiga lapis agar ringan: badan (statis) · gulungan (satu-satunya yang beranimasi) · kaca/sekrup
 /// (statis). Lapis statis berada di balik [RepaintBoundary] sendiri → saat gulungan berputar hanya lapis gulungan
@@ -83,6 +86,14 @@ class _CassetteState extends State<Cassette> with SingleTickerProviderStateMixin
 const _vw = 400.0;
 const _window = Rect.fromLTWH(104, 98, 192, 60);
 const _windowR = Radius.circular(9);
+const _labelRect = Rect.fromLTWH(30, 20, 340, 156);
+const _shellTop = Color(0xFF35303D);
+
+/// Bintik foxing (jamur kertas tua) di label: x, y, jari-jari, alfa — posisi tetap (sama dengan web `FOXING`).
+const _foxing = [
+  (44.0, 70.0, 1.1, 0.35), (61.0, 104.0, 0.7, 0.3), (88.0, 152.0, 1.4, 0.22), (312.0, 82.0, 0.8, 0.3), (349.0, 98.0, 1.2, 0.26),
+  (326.0, 160.0, 0.6, 0.4), (240.0, 168.0, 0.9, 0.25), (72.0, 160.0, 0.5, 0.4), (356.0, 140.0, 1.6, 0.18), (52.0, 140.0, 0.9, 0.28),
+];
 
 void _scale(Canvas canvas, Size size) => canvas.scale(size.width / _vw);
 
@@ -103,7 +114,7 @@ class CassetteBodyPainter extends CustomPainter {
     canvas.drawRRect(
       shell,
       Paint()
-        ..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF35303D), Color(0xFF221F28), Color(0xFF141217)], stops: [0, 0.5, 1])
+        ..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_shellTop, Color(0xFF221F28), Color(0xFF141217)], stops: [0, 0.5, 1])
             .createShader(shell.outerRect),
     );
     canvas.drawRRect(shell, Paint()..style = PaintingStyle.stroke..strokeWidth = 2..color = const Color(0xFF060507));
@@ -120,11 +131,10 @@ class CassetteBodyPainter extends CustomPainter {
     }
 
     // Label kertas (jendela digambar di atasnya → "berlubang").
-    const labelRect = Rect.fromLTWH(30, 20, 340, 156);
-    final labelR = RRect.fromRectAndRadius(labelRect, const Radius.circular(7));
+    final labelR = RRect.fromRectAndRadius(_labelRect, const Radius.circular(7));
     canvas.save();
     canvas.clipRRect(labelR);
-    canvas.drawRect(labelRect, Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFF3EEE2), Color(0xFFE2DAC8)]).createShader(labelRect));
+    canvas.drawRect(_labelRect, Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFF3EEE2), Color(0xFFE2DAC8)]).createShader(_labelRect));
     const band = Rect.fromLTWH(30, 20, 340, 38);
     canvas.drawRect(band, Paint()..shader = const LinearGradient(colors: [Color(0xFF4A2259), Rave.purple, Color(0xFF6D3584)], stops: [0, 0.55, 1]).createShader(band));
     canvas.drawRect(const Rect.fromLTWH(30, 58, 340, 4), Paint()..color = Rave.mustard);
@@ -147,7 +157,15 @@ class CassetteBodyPainter extends CustomPainter {
     }
     final foot = _text('DIJIWA.ID · INDIE · LIVE', const TextStyle(fontFamily: Rave.mono, fontSize: 6.6, letterSpacing: 1.6, color: Color(0xFF5D5649), height: 1));
     foot.paint(canvas, Offset(200 - foot.width / 2, 165));
+    _aged(canvas);
     canvas.restore();
+    // Sudut kanan-atas label terkelupas: cangkang tampak, kertas terlipat menampakkan sisi belakangnya.
+    canvas.drawPath(Path()..moveTo(370, 20)..lineTo(351, 20)..quadraticBezierTo(360, 30, 370, 37)..close(), Paint()..color = _shellTop);
+    canvas.drawPath(
+      Path()..moveTo(351, 20)..quadraticBezierTo(360, 30, 370, 37)..lineTo(357, 34)..quadraticBezierTo(352, 27, 351, 20)..close(),
+      Paint()..color = const Color(0xFFCFC6B1),
+    );
+    canvas.drawPath(Path()..moveTo(351, 20)..quadraticBezierTo(360, 30, 370, 37), Paint()..style = PaintingStyle.stroke..strokeWidth = 0.8..color = const Color(0x59000000));
     canvas.drawRRect(labelR, Paint()..style = PaintingStyle.stroke..strokeWidth = 1..color = const Color(0x59000000));
 
     // Rangka jendela + isi.
@@ -156,6 +174,53 @@ class CassetteBodyPainter extends CustomPainter {
     canvas.drawRRect(frame, Paint()..style = PaintingStyle.stroke..strokeWidth = 1.5..color = const Color(0xFF050406));
     canvas.drawRRect(RRect.fromRectAndRadius(_window, _windowR), Paint()..color = const Color(0xFF1A1720));
     canvas.restore();
+  }
+
+  /// Kertas label tua: menguning sebagian — pekat di sudut kanan-bawah & tepi kiri, tidak rata (gradien dimodulasi
+  /// bercak acak berbenih tetap), memudar ke tengah — plus bintik foxing, noda cincin cangkir samar, dan satu lipatan.
+  void _aged(Canvas canvas) {
+    const l = _labelRect;
+    // Sudut kanan-bawah: gradien elips selebar label (radius 95 %); tepi kiri: gradien mendatar.
+    final corner = ui.Gradient.radial(
+      l.bottomRight,
+      l.height * 0.95,
+      const [Color(0x6BB8892E), Color(0x33C49A45), Color(0x00C9A24A)],
+      const [0, 0.45, 1],
+      TileMode.clamp,
+      (Matrix4.diagonal3Values(l.width / l.height, 1, 1)..setTranslationRaw(l.right * (1 - l.width / l.height), 0, 0)).storage,
+    );
+    final edge = ui.Gradient.linear(l.topLeft, l.topRight, const [Color(0x42B8892E), Color(0x14C49A45), Color(0x00C9A24A)], const [0, 0.12, 0.3]);
+    // Tidak rata: lapis dasar tipis + bercak lunak acak berbenih tetap yang diwarnai gradien yang sama
+    // (pengganti alfa bermodulasi feTurbulence di web).
+    for (final g in [corner, edge]) {
+      canvas.drawRect(l, Paint()..shader = g..color = const Color(0x4D000000));
+      final r = Random(12), blot = Paint()..shader = g..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7);
+      for (var i = 0; i < 70; i++) {
+        final at = Offset(l.left + r.nextDouble() * l.width, l.top + r.nextDouble() * l.height);
+        canvas.drawCircle(at, 6 + r.nextDouble() * 14, blot..color = Color.fromRGBO(0, 0, 0, 0.3 + r.nextDouble() * 0.7));
+      }
+    }
+    for (final (x, y, rr, a) in _foxing) {
+      canvas.drawCircle(Offset(x, y), rr, Paint()..color = Color.fromRGBO(0x8A, 0x5A, 0x24, a * 0.75));
+    }
+    // Noda cincin cangkir: lingkaran sedikit bergelombang.
+    final ring = Path()
+      ..addPolygon([
+        for (var i = 0; i < 72; i++)
+          for (final t in [i / 72 * 2 * pi]) const Offset(334, 124) + Offset.fromDirection(t, 21 + sin(t * 3 + 1) * 0.8 + sin(t * 7) * 0.5),
+      ], true);
+    canvas.drawPath(ring, Paint()..color = const Color(0x0D8A6430));
+    canvas.drawPath(ring, Paint()..style = PaintingStyle.stroke..strokeWidth = 2..color = const Color(0x337A5526));
+    // Lipatan: punggung terang + bayangan tipis tepat di bawahnya.
+    for (final (dy, w, color) in const [(0.0, 1.0, Color(0x38FFFFFF)), (1.4, 0.6, Color(0x335D5649))]) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(30, 118 + dy)
+          ..quadraticBezierTo(140, 112 + dy, 230, 121 + dy)
+          ..quadraticBezierTo(320, 130 + dy, 370, 116 + dy),
+        Paint()..style = PaintingStyle.stroke..strokeWidth = w..color = color,
+      );
+    }
   }
 
   @override
@@ -272,26 +337,15 @@ class CassetteGlassPainter extends CustomPainter {
     canvas.drawRect(const Rect.fromLTWH(114, 248.5, 172, 3), Paint()..color = const Color(0xFF3A2214));
 
     // Sekrup Phillips.
-    final cross = Paint()
-      ..strokeWidth = 1.3
-      ..strokeCap = StrokeCap.round
-      ..color = const Color(0xFF2A2A2E);
     for (final (x, y) in const [(22.0, 22.0), (378.0, 22.0), (22.0, 234.0), (378.0, 234.0), (200.0, 222.0)]) {
-      final c = Offset(x, y);
-      canvas.drawCircle(c, 6.4, Paint()..color = const Color(0xFF0B0A0D));
-      canvas.drawCircle(
-        c,
-        5.2,
-        Paint()
-          ..shader = const RadialGradient(center: Alignment(-0.3, -0.4), radius: 0.75, colors: [Color(0xFFF4F4F4), Color(0xFFA9A9AD), Color(0xFF4C4C52)], stops: [0, 0.45, 1])
-              .createShader(Rect.fromCircle(center: c, radius: 5.2)),
-      );
-      canvas.drawLine(c - const Offset(3, 0), c + const Offset(3, 0), cross);
-      canvas.drawLine(c - const Offset(0, 3), c + const Offset(0, 3), cross);
+      paintScrew(canvas, Offset(x, y), 5.2);
     }
 
-    // Kilau plastik menyeluruh.
+    // Aus: butir, debu di tepi, baret, retak rambut (diredam di label kertas), tepi terkikis — di atas gulungan & sekrup.
     const all = Rect.fromLTWH(3, 3, 394, 250);
+    paintWear(canvas, RRect.fromRectAndRadius(all, const Radius.circular(15)), shift: const Offset(-248, -36), pale: RRect.fromRectAndRadius(_labelRect, const Radius.circular(7)));
+
+    // Kilau plastik menyeluruh.
     canvas.drawRRect(
       RRect.fromRectAndRadius(all, const Radius.circular(15)),
       Paint()

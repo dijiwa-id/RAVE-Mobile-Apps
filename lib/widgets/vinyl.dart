@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../core/theme.dart';
 import 'common.dart';
+import 'deck.dart';
 
 /// Sampul + piringan hitam (web `.shell-vinyl`): saat diputar piringan menyembul ke kanan dari balik sampul dan
 /// berputar; label tengah memakai warna dominan sampul. Label pita (codec, mis. "FLAC 24/96") ditempel miring di
@@ -33,7 +34,7 @@ class VinylCover extends StatefulWidget {
 /// Putaran ala turntable: kecepatan sudut mendekati target dengan pelunakan (spin-up/spin-down, tanpa lompatan).
 /// Ticker berhenti sendiri saat piringan diam → tidak ada frame terbuang.
 class _VinylCoverState extends State<VinylCover> with SingleTickerProviderStateMixin {
-  static const _rps = 1 / 2.4; // putaran per detik saat berputar penuh
+  static const _rps = 1 / 5; // putaran per detik saat berputar penuh (5 dtk/putaran, sama dengan web)
   final _turns = ValueNotifier<double>(0);
   late final Ticker _ticker = createTicker(_tick);
   double _speed = 0;
@@ -85,7 +86,8 @@ class _VinylCoverState extends State<VinylCover> with SingleTickerProviderStateM
             child: Container(
               decoration: BoxDecoration(color: Rave.hover, border: Border.all(color: Rave.ink, width: 2), boxShadow: const [BoxShadow(color: Rave.shadow, offset: Offset(6, 6))]),
               child: Stack(fit: StackFit.expand, children: [
-                Cover(widget.image, size: sleeve - 4),
+                // Bingkai plastik aus tipis → sampul terbaca sebagai bagian deck (tepi saja, karya tidak tertutup).
+                DeckFrame(child: Cover(widget.image, size: sleeve - 4)),
                 if (widget.tape != null && widget.tape!.isNotEmpty)
                   Positioned(
                     right: 10,

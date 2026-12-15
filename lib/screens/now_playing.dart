@@ -81,17 +81,35 @@ class NowPlayingScreen extends StatelessWidget {
                   final cw = box.maxWidth - 2 * g;
                   final disc = app.settings.vinylMotion;
                   EdgeInsets edge({double l = 0, double r = 0}) => EdgeInsets.fromLTRB(g - l, 0, g - r, 0);
+                  // Teks di atas pelat deck mengikuti kulit deck (krem di tema terang), bukan pulau gelap.
+                  final deck = DarkZone.appColors(context);
+                  // Isi pelat kontrol: pelat menjorok [_plateMargin] dari tepi layar → isi tetap tepat di gutter.
+                  const inner = EdgeInsets.symmetric(horizontal: g - _plateMargin);
                   return Column(children: [
-                      Padding(
-                        padding: edge(l: _inset(32), r: _inset(24)),
+                      // Strip kepala = pelat deck (web `.deck-plate`) selebar layar, bevel tipis di bawah.
+                      DeckPlate(
+                        radius: 0,
+                        shift: const Offset(-97, -41),
+                        padding: edge(l: _knob, r: _knob).copyWith(top: 2, bottom: 2),
                         child: Row(children: [
-                          IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 32)),
-                          Expanded(child: Column(children: [Eyebrow(s.playingFrom, size: 9.5), const SizedBox(height: 2), Text('RAVE', style: Rave.body(weight: FontWeight.w700))])),
-                          IconButton(
-                            tooltip: s.queue,
-                            onPressed: () => _sheet(context, const _QueueSheet()),
-                            icon: const Icon(Icons.queue_music_rounded),
+                          DeckRound(semantic: s.close, onTap: () => Navigator.pop(context), icon: Icons.keyboard_arrow_down_rounded),
+                          Expanded(
+                            child: Column(children: [
+                              Eyebrow(s.playingFrom, size: 9.5, color: deck.muted),
+                              const SizedBox(height: 2),
+                              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                Text('RAVE', style: Rave.body(weight: FontWeight.w700, color: deck.text)),
+                                const SizedBox(width: 6),
+                                // Label sisi pita ala kaset.
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                  decoration: BoxDecoration(border: Border.all(color: deck.accent)),
+                                  child: Text('SIDE A', style: Rave.label(size: 8.5, color: deck.accent)),
+                                ),
+                              ]),
+                            ]),
                           ),
+                          DeckRound(semantic: s.queue, onTap: () => _sheet(context, const _QueueSheet()), icon: Icons.queue_music_rounded),
                         ]),
                       ),
                       // Sampul (+ piringan) selebar isi; di layar pendek mengecil mengikuti tinggi (tak pernah overflow).
@@ -151,28 +169,35 @@ class NowPlayingScreen extends StatelessWidget {
                             ),
                         ]),
                       ),
-                      const SizedBox(height: 14),
-                      Padding(padding: edge(), child: const _Progress()),
-                      if (p.error != null)
-                        Padding(
-                          padding: edge().copyWith(top: 2),
-                          child: Text(p.error!, textAlign: TextAlign.center, style: Rave.body(size: 12.5, color: Rave.mustard)),
-                        )
-                      else if (p.session?.losslessPending ?? false)
-                        Padding(
-                          padding: edge().copyWith(top: 2),
-                          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                            const Icon(Icons.hourglass_top_rounded, size: 13, color: Rave.mustard),
-                            const SizedBox(width: 6),
-                            Flexible(child: Text(s.losslessPendingShort.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: Rave.label(size: 10, color: Rave.mustard))),
+                      const SizedBox(height: 12),
+                      // Pelat kontrol deck: LCD, fader, baki tuts & kenop dalam satu pelat plastik aus bersekrup.
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: _plateMargin),
+                        child: DeckPlate(
+                          screws: true,
+                          padding: const EdgeInsets.only(top: 12, bottom: 4),
+                          child: Column(children: [
+                            const Padding(padding: inner, child: _Progress()),
+                            if (p.error != null)
+                              Padding(
+                                padding: inner.copyWith(top: 2),
+                                child: Text(p.error!, textAlign: TextAlign.center, style: Rave.body(size: 12.5, color: deck.accent)),
+                              )
+                            else if (p.session?.losslessPending ?? false)
+                              Padding(
+                                padding: inner.copyWith(top: 2),
+                                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                  Icon(Icons.hourglass_top_rounded, size: 13, color: deck.accent),
+                                  const SizedBox(width: 6),
+                                  Flexible(child: Text(s.losslessPendingShort.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: Rave.label(size: 10, color: deck.accent))),
                           ]),
                         ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
                       // Transport ala web (NowPlaying `.deck-tray`): lima tuts rapat dalam SATU baki selebar isi —
                       // tepi baki tepat di gutter, tuts berproporsi tetap (toggle 1 · lompat 1,25 · PLAY 1,6) dengan
                       // celah 4 dp, semua dipusatkan pada satu garis. Lebar tuts terkecil tetap ≥ 48 dp (target sentuh).
                       Padding(
-                        padding: edge(),
+                        padding: inner,
                         child: Builder(builder: (context) {
                           const pad = 6.0, gap = 4.0, flex = [1.0, 1.25, 1.6, 1.25, 1.0];
                           final unit = (cw - 2 * (pad + 1) - 4 * gap) / flex.fold<double>(0, (a, b) => a + b);
@@ -183,11 +208,12 @@ class NowPlayingScreen extends StatelessWidget {
                             gap: gap,
                             padding: pad,
                             children: [
-                              DeckKey(semantic: s.shuffle, toggle: true, active: p.shuffle, locked: p.ad != null, width: w[0], height: small, onTap: () => toggleShuffleWithToast(context), child: const Icon(Icons.shuffle_rounded)),
-                              DeckKey(semantic: s.prev, locked: p.ad != null, width: w[1], height: main, onTap: p.prev, child: const Icon(Icons.skip_previous_rounded)),
+                              DeckKey(semantic: s.shuffle, wear: 1, toggle: true, active: p.shuffle, locked: p.ad != null, width: w[0], height: small, onTap: () => toggleShuffleWithToast(context), child: const Icon(Icons.shuffle_rounded)),
+                              DeckKey(semantic: s.prev, wear: 2, locked: p.ad != null, width: w[1], height: main, onTap: p.prev, child: const Icon(Icons.skip_previous_rounded)),
                               DeckKey(
                                 semantic: p.playing ? s.pause : s.play,
                                 play: true,
+                                wear: 3,
                                 width: w[2],
                                 height: main,
                                 onTap: p.error != null ? p.retry : p.toggle,
@@ -195,10 +221,11 @@ class NowPlayingScreen extends StatelessWidget {
                                     ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Rave.ink))
                                     : Icon(p.error != null ? Icons.refresh_rounded : p.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
                               ),
-                              DeckKey(semantic: s.next, locked: p.ad != null, width: w[3], height: main, onTap: p.next, child: const Icon(Icons.skip_next_rounded)),
+                              DeckKey(semantic: s.next, wear: 4, locked: p.ad != null, width: w[3], height: main, onTap: p.next, child: const Icon(Icons.skip_next_rounded)),
                               DeckKey(
                                 key: const Key('np-last'),
                                 semantic: s.repeat,
+                                wear: 5,
                                 toggle: true,
                                 active: p.repeat != LoopMode.off,
                                 locked: p.ad != null,
@@ -211,16 +238,19 @@ class NowPlayingScreen extends StatelessWidget {
                           );
                         }),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 8),
                       Padding(
-                        padding: edge(),
+                        padding: EdgeInsets.only(left: g - _plateMargin - _knob),
                         child: Row(children: [
-                          Flexible(child: _Chip(icon: Icons.queue_music_rounded, label: s.queue, onTap: () => _sheet(context, const _QueueSheet()))),
-                          const SizedBox(width: 10),
-                          if (c.kind == 'track') Flexible(child: _Chip(icon: Icons.lyrics_outlined, label: s.lyrics, onTap: () => _sheet(context, const _LyricsSheet()))),
+                          Flexible(child: _Chip(icon: Icons.queue_music_rounded, label: s.queue, color: deck.text, onTap: () => _sheet(context, const _QueueSheet()))),
+                          const SizedBox(width: 12),
+                          if (c.kind == 'track') Flexible(child: _Chip(icon: Icons.lyrics_outlined, label: s.lyrics, color: deck.text, onTap: () => _sheet(context, const _LyricsSheet()))),
                         ]),
                       ),
-                      const SizedBox(height: 8),
+                          ]),
+                        ),
+                      ),
+                      const SizedBox(height: _plateMargin),
                     ]);
                 }),
               ),
@@ -238,6 +268,12 @@ class NowPlayingScreen extends StatelessWidget {
 
   /// Sisipan visual ikon berukuran [icon] di dalam IconButton 48 dp (jarak muka ikon ke tepi area sentuh).
   static double _inset(double icon) => (Rave.tap - icon) / 2;
+
+  /// Sisipan kenop [DeckRound] di dalam area sentuhnya → tepi kenop sejajar gutter.
+  static final _knob = _inset(DeckRound.diameter);
+
+  /// Jarak pelat kontrol deck ke tepi layar (isinya tetap di gutter).
+  static const _plateMargin = 8.0;
 
   /// Bagikan: lagu → lembar bagikan (Instagram/X/Facebook/salin/lainnya); episode → salin tautan web.
   void _share(BuildContext context, Playable c) {
@@ -284,6 +320,7 @@ class _ProgressState extends State<_Progress> {
         final pos = drag ?? (snap.data?.inMilliseconds.toDouble() ?? 0);
         final ad = p.ad;
         final seekable = p.canSeek;
+        final muted = DarkZone.appColors(context).muted;
         final status = ad != null ? 'AD' : p.buffering && p.error == null ? 'BUFFER' : p.playing ? 'PLAY' : p.current != null ? 'PAUSE' : 'STOP';
         return Column(children: [
           DeckLcd(
@@ -311,13 +348,13 @@ class _ProgressState extends State<_Progress> {
             onChanged: (v) => p.seek(Duration(milliseconds: v.round())),
           ),
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Text(fmtDuration(pos.round()), style: Rave.label(size: 10, color: Rave.muted)),
+            Text(fmtDuration(pos.round()), style: Rave.label(size: 10, color: muted)),
             if (ad == null && !seekable)
               Tooltip(
                 message: App.of(context).s.seekPremium,
-                child: const Icon(Icons.lock_rounded, key: Key('np-seek-lock'), size: 12, color: Rave.muted),
+                child: Icon(Icons.lock_rounded, key: const Key('np-seek-lock'), size: 12, color: muted),
               ),
-            Text(fmtDuration(dur.round()), style: Rave.label(size: 10, color: Rave.muted)),
+            Text(fmtDuration(dur.round()), style: Rave.label(size: 10, color: muted)),
           ]),
         ]);
       },
@@ -326,27 +363,30 @@ class _ProgressState extends State<_Progress> {
   }
 }
 
-/// Tombol pil sekunder (Antrean / Lirik) — sama dengan web.
+/// Kontrol sekunder (Antrean / Lirik): kenop bulat tape deck + legenda di sampingnya (legenda ikut bisa diketuk;
+/// dibacakan sekali lewat label kenop).
 class _Chip extends StatelessWidget {
-  const _Chip({required this.icon, required this.label, required this.onTap});
+  const _Chip({required this.icon, required this.label, required this.color, required this.onTap});
   final IconData icon;
   final String label;
+  final Color color;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => Material(
-        color: Colors.white.withValues(alpha: 0.10),
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 18, color: Rave.paper),
-              const SizedBox(width: 8),
-              Flexible(child: Text(label.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: Rave.label(size: 11, color: Rave.paper))),
-            ]),
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        DeckRound(semantic: label, onTap: onTap, icon: icon),
+        Flexible(
+          child: ExcludeSemantics(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 14, 8, 14),
+                child: Text(label.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: Rave.label(size: 11, color: color)),
+              ),
+            ),
           ),
         ),
-      );
+      ]);
 }
 
 class _QueueSheet extends StatelessWidget {
