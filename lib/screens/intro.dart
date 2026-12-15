@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math';
 import 'dart:ui' show PointMode;
 
@@ -15,9 +14,6 @@ import '../widgets/common.dart';
 import '../widgets/feedback.dart';
 import '../widgets/connection.dart';
 import '../widgets/vinyl.dart';
-import '../widgets/motion.dart';
-import '../widgets/stamp_logo.dart';
-import '../widgets/wear.dart';
 import 'login.dart';
 import 'shell.dart';
 
@@ -44,10 +40,10 @@ class _IntroGateState extends State<IntroGate> {
   Widget build(BuildContext context) {
     final app = App.of(context);
     final child = switch (stage) {
-      // Splash mengikuti tema (pelat besi berkarat / kertas krem); onboarding = poster bermerek, selalu gelap.
+      // Splash & onboarding = poster bermerek, selalu gelap (kedua tema).
       'splash' => DarkZone(
           child: AnnotatedRegion<SystemUiOverlayStyle>(
-            value: Rave.overlayFor(context.rc.isLight ? Brightness.light : Brightness.dark),
+            value: Rave.overlayFor(Brightness.dark),
             child: Splash(onDone: () => _server.then((_) {
                   if (mounted) setState(() => stage = app.settings.onboarded ? 'app' : 'onboarding');
                 })),
@@ -75,10 +71,7 @@ class _IntroGateState extends State<IntroGate> {
 
 // ======================================================================= SPLASH
 
-/// Splash bergaya pelat logam berkarat & proyektor film tua: lampu proyektor berkedip menyala, logo resmi RAVE
-/// jatuh lalu "dicap" ke pelat (guncang kecil + serpih karat berhamburan + haptik), stiker menempel, nomor katalog.
-/// Ketuk di mana saja / tombol Lewati → langsung lanjut. Kurangi gerakan → tampil statis sebentar lalu lanjut.
-/// Varian logo & pelat mengikuti tema aplikasi (gelap: besi berkarat; terang: kertas krem bernoda karat).
+/// Splash: piringan berputar masuk, huruf R-A-V-E jatuh seperti potongan kertas ransom-note, stiker menempel.
 class Splash extends StatefulWidget {
   const Splash({super.key, required this.onDone});
   final VoidCallback onDone;
@@ -87,243 +80,116 @@ class Splash extends StatefulWidget {
 }
 
 class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
-  late final c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600));
-
-  /// Saat logo menghantam pelat (fraksi durasi).
-  static const impact = 0.48;
-  bool _started = false, _thud = false, _done = false;
-  Timer? _hold;
+  late final c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2300));
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    if (RaveMotion.reduced(context)) {
-      c.value = 1;
-      _hold = Timer(const Duration(milliseconds: 900), _finish);
-    } else {
-      c.addListener(_tick);
-      c.forward().whenComplete(_finish);
-      HapticFeedback.lightImpact();
-    }
-  }
-
-  void _tick() {
-    if (!_thud && c.value >= impact) {
-      _thud = true;
-      HapticFeedback.mediumImpact();
-    }
-  }
-
-  void _finish() {
-    if (_done || !mounted) return;
-    _done = true;
-    _hold?.cancel();
-    widget.onDone();
+  void initState() {
+    super.initState();
+    c.forward().whenComplete(widget.onDone);
+    HapticFeedback.lightImpact();
   }
 
   @override
   void dispose() {
-    _hold?.cancel();
     c.dispose();
     super.dispose();
   }
 
-  double _iv(double a, double b, [Curve curve = Curves.easeOutCubic]) => curve.transform(((c.value - a) / (b - a)).clamp(0.0, 1.0));
-
-  /// Kedip lampu proyektor saat menyala (deterministik per "frame film" 24 fps); stabil setelah menyala.
-  double _flicker() {
-    final t = c.value;
-    if (t >= 0.34) return 1;
-    final r = Random((t * 2600 / 42).floor());
-    return r.nextDouble() < 0.14 ? 0.15 : 0.55 + r.nextDouble() * 0.45;
-  }
+  Animation<double> _iv(double a, double b, [Curve curve = Curves.easeOutBack]) => CurvedAnimation(parent: c, curve: Interval(a, b, curve: curve));
 
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final pad = MediaQuery.paddingOf(context);
-    final light = DarkZone.appColors(context).isLight;
-    final s = App.of(context).s;
-    final logoW = min(size.width * 0.8, 440.0);
-    final ink = light ? Rave.ink : Rave.paper;
-    // Logo dibangun sekali (child AnimatedBuilder) — per frame hanya transform/opacity.
-    final logo = RepaintBoundary(child: StampLogo(width: logoW, light: light));
+    final disc = min(size.width, size.height) * 0.92;
+    const letters = ['R', 'A', 'V', 'E'];
+    const paper = [Rave.mustard, Rave.paper, Rave.purple, Rave.ink];
+    const ink = [Rave.ink, Rave.ink, Rave.paper, Rave.mustard];
+    const tilt = [-0.10, 0.07, -0.05, 0.11];
     return Scaffold(
-      backgroundColor: light ? _Sheet.cream : Rave.canvas,
-      body: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _finish,
-        child: Stack(fit: StackFit.expand, children: [
-          RepaintBoundary(child: CustomPaint(painter: _Sheet(light: light))),
-          AnimatedBuilder(
-            animation: c,
-            child: logo,
-            builder: (context, logo) {
-              final t = c.value;
-              final lamp = _iv(0, 0.3) * _flicker();
-              final drop = _iv(0.2, impact, Curves.easeInCubic);
-              final after = t - impact;
-              final shake = after > 0 && after < 0.12 ? sin(after * 160) * (1 - after / 0.12) * 5 : 0.0;
-              final dust = _iv(impact, impact + 0.3);
-              final sticker = _iv(0.66, 0.84, Curves.easeOutBack);
-              return Stack(fit: StackFit.expand, children: [
-                // Sorot lampu proyektor (ungu RAVE) di belakang logo.
-                Opacity(
-                  opacity: lamp.clamp(0.0, 1.0),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        center: const Alignment(0, -0.08),
-                        radius: 0.75,
-                        colors: light
-                            ? [const Color(0x66FFF4D6), const Color(0x225B2A6E), const Color(0x00000000)]
-                            : [const Color(0xCC5B2A6E), const Color(0x662A1233), const Color(0x00000000)],
-                        stops: const [0, 0.5, 1],
-                      ),
-                    ),
-                  ),
+      backgroundColor: Rave.canvas,
+      body: AnimatedBuilder(
+        animation: c,
+        builder: (context, _) {
+          final discIn = _iv(0.0, 0.45, Curves.easeOutCubic).value;
+          return Stack(fit: StackFit.expand, children: [
+            // Latar: gradien ungu yang "menyala" dari tengah.
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  radius: 0.9 + 0.3 * discIn,
+                  colors: [Color.lerp(Rave.canvas, Rave.purple, discIn)!, Rave.plum.withValues(alpha: discIn), Rave.canvas],
+                  stops: const [0, 0.55, 1],
                 ),
-                // Serpih karat berhamburan saat logo menghantam.
-                if (dust > 0 && dust < 1) CustomPaint(painter: _Debris(progress: dust, center: Offset(size.width / 2, size.height / 2 + logoW / StampLogo.aspect * 0.42), light: light)),
-                Center(
-                  child: Transform.translate(
-                    offset: Offset(shake, shake.abs() * 0.4),
-                    child: Opacity(
-                      opacity: (drop * 1.6).clamp(0.0, 1.0),
-                      child: Transform.scale(
-                        scale: 1 + (1 - drop) * 0.9,
-                        child: Transform.rotate(angle: -0.03 - (1 - drop) * 0.06, child: logo),
-                      ),
-                    ),
-                  ),
-                ),
-                // Stiker menempel di bawah logo.
-                Align(
-                  alignment: const Alignment(0.42, 0.3),
-                  child: Transform.scale(
-                    scale: sticker.clamp(0.0, 2.0),
-                    child: Transform.rotate(
-                      angle: -0.08,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(color: Rave.mustard, border: Border.all(color: Rave.ink, width: 2), boxShadow: Rave.hardShadow),
-                        child: Text('DIY · INDIE · LIVE', style: Rave.label(size: 11, color: Rave.ink)),
-                      ),
-                    ),
-                  ),
-                ),
-                // Nomor katalog ala label rekaman.
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: pad.bottom + 28,
-                  child: Opacity(
-                    opacity: _iv(0.6, 0.9, Curves.easeOut),
-                    child: Text('RV-MOBILE · ${DateTime.now().year} · DIJIWA.ID', textAlign: TextAlign.center, style: Rave.label(size: 10, color: ink.withValues(alpha: 0.6))),
-                  ),
-                ),
-                // Baret & debu film yang berganti tiap frame, memudar setelah lampu stabil.
-                IgnorePointer(child: CustomPaint(painter: _FilmJitter(frame: (t * 2600 / 42).floor(), amount: 1 - _iv(0.5, 1) * 0.7, light: light))),
-              ]);
-            },
-          ),
-          Positioned(
-            right: 8,
-            top: pad.top + 4,
-            child: TextButton(
-              onPressed: _finish,
-              style: TextButton.styleFrom(minimumSize: const Size(Rave.tap, Rave.tap)),
-              child: Text(s.obSkip.toUpperCase(), style: Rave.label(size: 11, color: ink.withValues(alpha: 0.8))),
+              ),
             ),
-          ),
-        ]),
+            // Piringan hitam berputar masuk dari bawah.
+            Positioned(
+              left: (size.width - disc) / 2,
+              top: size.height * 0.5 - disc / 2 + (1 - discIn) * size.height * 0.6,
+              child: Transform.rotate(
+                angle: c.value * pi * 3,
+                child: Opacity(opacity: discIn.clamp(0, 1), child: Vinyl(size: disc, label: Rave.mustard)),
+              ),
+            ),
+            // Huruf ransom-note jatuh bergantian.
+            Center(
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                for (var i = 0; i < 4; i++)
+                  Builder(builder: (_) {
+                    final t = _iv(0.32 + i * 0.08, 0.62 + i * 0.08).value;
+                    return Opacity(
+                      opacity: t.clamp(0, 1),
+                      child: Transform.translate(
+                        offset: Offset(0, (1 - t) * -120),
+                        child: Transform.rotate(
+                          angle: tilt[i] * (2 - t),
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                            decoration: BoxDecoration(
+                              color: paper[i],
+                              border: i == 3 ? Border.all(color: Rave.paper, width: 3) : null,
+                              boxShadow: const [BoxShadow(color: Rave.shadow, offset: Offset(4, 4))],
+                            ),
+                            child: Text(letters[i], style: Rave.poster(min(size.width * 0.2, 96), color: ink[i])),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+              ]),
+            ),
+            // Stiker menempel di bawah wordmark.
+            Align(
+              alignment: const Alignment(0.35, 0.28),
+              child: Transform.scale(
+                scale: _iv(0.72, 0.9).value.clamp(0, 2),
+                child: Transform.rotate(
+                  angle: -0.08,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(color: Rave.paper, border: Border.all(color: Rave.paper, width: 2), boxShadow: Rave.hardShadow),
+                    child: Text('DIY · INDIE · LIVE', style: Rave.label(size: 11, color: Rave.ink)),
+                  ),
+                ),
+              ),
+            ),
+            // Nomor katalog ala label rekaman.
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: MediaQuery.paddingOf(context).bottom + 28,
+              child: Opacity(
+                opacity: _iv(0.6, 0.9, Curves.easeOut).value.clamp(0, 1),
+                child: Text('RV-MOBILE · ${DateTime.now().year} · DIJIWA.ID', textAlign: TextAlign.center, style: Rave.label(size: 10, color: Rave.paper.withValues(alpha: 0.55))),
+              ),
+            ),
+            const IgnorePointer(child: Grain()),
+          ]);
+        },
       ),
     );
   }
-}
-
-/// Pelat latar splash: besi gelap berkarat (tema gelap) atau kertas krem bernoda karat (tema terang).
-class _Sheet extends CustomPainter {
-  const _Sheet({required this.light});
-  final bool light;
-  static const cream = Color(0xFFECE5D6);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: light ? const [Color(0xFFF1EBDD), cream, Color(0xFFDDD3BF)] : const [Color(0xFF1A1411), Rave.canvas, Color(0xFF140E0C)],
-        ).createShader(rect),
-    );
-    if (!light) {
-      Grunge.cracks.paint(canvas, rect, shift: const Offset(-210, -80), opacity: 0.35);
-      Grunge.scratch.paint(canvas, rect);
-    }
-    PatinaPainter(light: light, seed: 9).paint(canvas, size);
-  }
-
-  @override
-  bool shouldRepaint(_Sheet old) => old.light != light;
-}
-
-/// Serpih karat & debu yang terlempar dari titik hantam logo, jatuh dan memudar.
-class _Debris extends CustomPainter {
-  const _Debris({required this.progress, required this.center, required this.light});
-  final double progress;
-  final Offset center;
-  final bool light;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final r = Random(23);
-    final p = Paint();
-    for (var i = 0; i < 18; i++) {
-      final ang = pi + r.nextDouble() * pi; // ke atas-samping
-      final speed = 60 + r.nextDouble() * 120;
-      final pos = center + Offset(cos(ang) * speed * progress * (i.isEven ? 1.4 : 1), sin(ang) * speed * progress * 0.6 + 140 * progress * progress);
-      final col = light ? const [Color(0xFF8F8676), Color(0xFF6B6356), Color(0xFFB5AB98)][i % 3] : const [Color(0xFFBDB8C2), Color(0xFF8A8490), Color(0xFF5B2A6E)][i % 3];
-      p.color = col.withValues(alpha: (1 - progress) * 0.9);
-      canvas.drawCircle(pos, 1.2 + r.nextDouble() * 2.2, p);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Debris old) => old.progress != progress;
-}
-
-/// Baret vertikal & bintik debu film yang berubah tiap [frame] — kesan pita proyektor tua.
-class _FilmJitter extends CustomPainter {
-  const _FilmJitter({required this.frame, required this.amount, required this.light});
-  final int frame;
-  final double amount;
-  final bool light;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (amount <= 0) return;
-    final r = Random(frame * 31 + 7);
-    final line = Paint()..strokeWidth = 0.8;
-    for (var i = 0; i < 2 + r.nextInt(2); i++) {
-      final x = r.nextDouble() * size.width;
-      line.color = (light ? Rave.ink : Rave.paper).withValues(alpha: (0.06 + r.nextDouble() * 0.1) * amount);
-      canvas.drawLine(Offset(x, 0), Offset(x + (r.nextDouble() - 0.5) * 4, size.height), line);
-    }
-    final dot = Paint();
-    for (var i = 0; i < 6; i++) {
-      dot.color = (r.nextBool() ? Rave.ink : Rave.paper).withValues(alpha: 0.25 * amount);
-      canvas.drawCircle(Offset(r.nextDouble() * size.width, r.nextDouble() * size.height), 0.6 + r.nextDouble() * 1.6, dot);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_FilmJitter old) => old.frame != frame || old.amount != amount;
 }
 
 // =================================================================== ONBOARDING
@@ -406,8 +272,6 @@ class _OnboardingState extends State<Onboarding> {
           duration: const Duration(milliseconds: 500),
           decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [tints[step], Rave.canvas], stops: const [0, 0.62])),
         ),
-        // Patina karat (statis) di bawah isi — sama dengan pemutar & splash; tidak meredam teks/tombol.
-        const Patina(seed: 3),
         SafeArea(
           child: Column(children: [
             // Kepala: kembali · progres bersegmen · bahasa · lewati (muncul/hilang dengan animasi ukuran, tanpa lompatan).
@@ -499,27 +363,6 @@ class _OnboardingState extends State<Onboarding> {
   }
 }
 
-/// Logo resmi di slide sambutan: dicap masuk (besar → pas, sedikit miring) sekali saat tampil; kurangi gerakan → statis.
-class _WelcomeLogo extends StatelessWidget {
-  const _WelcomeLogo({required this.height});
-  final double height;
-  @override
-  Widget build(BuildContext context) {
-    final logo = StampLogo(width: height * StampLogo.aspect, light: false);
-    if (RaveMotion.reduced(context)) return logo;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 650),
-      curve: Curves.easeOutBack,
-      child: logo,
-      builder: (context, t, logo) => Opacity(
-        opacity: t.clamp(0.0, 1.0),
-        child: Transform.scale(alignment: Alignment.centerLeft, scale: 1.5 - 0.5 * t, child: Transform.rotate(angle: -0.05 * (1 - t), child: logo)),
-      ),
-    );
-  }
-}
-
 /// Pilihan bahasa ID/EN ringkas: segmen terpilih mustard berteks ink.
 class _LangToggle extends StatelessWidget {
   const _LangToggle({required this.value, required this.onChanged});
@@ -582,7 +425,7 @@ class _Welcome extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: g),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const SizedBox(height: _Ob.s),
-          _WelcomeLogo(height: compact ? 30 : 40),
+          Image.asset('assets/brand/rave-logo.webp', height: compact ? 24 : 28, semanticLabel: 'RAVE'),
           Expanded(child: Padding(padding: EdgeInsets.symmetric(vertical: compact ? _Ob.s : _Ob.l), child: const WelcomeArt())),
           _TextBlock(maxHeight: c.maxHeight * 0.62, children: [
             if (!compact) ...[

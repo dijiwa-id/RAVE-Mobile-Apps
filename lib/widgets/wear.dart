@@ -20,14 +20,7 @@ enum Grunge {
   keyCracks(240, 37),
 
   /// Retak rambut lebih panjang dengan pendar putih samar (plastik "stress-whitening") — `cracks.svg`.
-  cracks(600, 41),
-
-  /// Karat: gumpalan oksida tembaga/cokelat yang kabur, bintik karat jingga, lubang korosi gelap, dan sedikit
-  /// patina hijau-tembaga. Alfa rendah (≤ .24) → teks/kontrol di atasnya tetap kontras.
-  rust(360, 53),
-
-  /// Bintik karat halus saja (tanpa gumpalan) untuk permukaan kecil seperti tuts.
-  rustFine(200, 61);
+  cracks(600, 41);
 
   const Grunge(this.tile, this._seed);
 
@@ -67,10 +60,6 @@ enum Grunge {
         _cracks(c, r, roots: 16, steps: (3, 9), step: 2.2, width: 0.5, edge: 0.3, edgeShift: 0.5, core: 0.62, halo: false);
       case Grunge.cracks:
         _cracks(c, r, roots: 7, steps: (10, 34), step: 4.4, width: 0.6, edge: 0.22, edgeShift: 0.7, core: 0.78, halo: true);
-      case Grunge.rust:
-        _rust(c, r, blotches: 6, specks: 260, pits: 160, verdigris: 22);
-      case Grunge.rustFine:
-        _rust(c, r, blotches: 0, specks: 90, pits: 40, verdigris: 0);
     }
     return rec.endRecording();
   }
@@ -84,39 +73,6 @@ enum Grunge {
         draw(Offset(x, y));
       }
     }
-  }
-
-  /// Palet oksida besi (gelap → jingga) dan patina tembaga.
-  static const _oxide = rustOxide;
-  static const _verdigris = Color(0xFF4F8A78);
-
-  /// Karat: [blotches] bercak tak beraturan ([paintRustPatch]) yang dijaga di dalam ubin, [specks] bintik jingga,
-  /// [pits] lubang korosi gelap yang mengumpul dekat bercak, [verdigris] bintik patina. Bintik dibungkus (tanpa jahitan).
-  void _rust(Canvas c, Random r, {required int blotches, required int specks, required int pits, required int verdigris}) {
-    final centers = <Offset>[];
-    for (var i = 0; i < blotches; i++) {
-      final spread = 9 + r.nextDouble() * 14;
-      final m = spread * 2.6;
-      final o = Offset(m + r.nextDouble() * (tile - 2 * m), m + r.nextDouble() * (tile - 2 * m));
-      centers.add(o);
-      paintRustPatch(c, r, o, spread, alpha: 0.85);
-    }
-    double gauss() => (r.nextDouble() + r.nextDouble() + r.nextDouble() - 1.5) / 1.5;
-    Offset near() => centers.isNotEmpty && r.nextDouble() < 0.55
-        ? centers[r.nextInt(centers.length)] + Offset(gauss() * 30, gauss() * 22)
-        : Offset(r.nextDouble() * tile, r.nextDouble() * tile);
-    final sp = Paint();
-    void dots(int n, double r0, double r1, Color Function() color) {
-      for (var i = 0; i < n; i++) {
-        final at = near(), rad = r0 + r.nextDouble() * (r1 - r0);
-        sp.color = color();
-        _wrap(c, Rect.fromCircle(center: at, radius: rad), (s) => c.drawCircle(at + s, rad, sp));
-      }
-    }
-
-    dots(specks, 0.3, 1.1, () => _oxide[1 + r.nextInt(3)].withValues(alpha: 0.10 + r.nextDouble() * 0.16));
-    dots(pits, 0.25, 0.8, () => Color.fromRGBO(20, 8, 2, 0.2 + r.nextDouble() * 0.18));
-    dots(verdigris, 0.4, 1.5, () => _verdigris.withValues(alpha: 0.08 + r.nextDouble() * 0.1));
   }
 
   /// Retak rambut: jalan acak bercabang, tiap ruas makin tipis ke ujung. Urutan lapis sama dengan SVG web:
@@ -304,15 +260,6 @@ void paintScrew(Canvas canvas, Offset c, double r) {
       ..shader = const RadialGradient(center: Alignment(-0.3, -0.4), radius: 0.75, colors: [Color(0xFFF4F4F4), Color(0xFFA9A9AD), Color(0xFF4C4C52)], stops: [0, 0.45, 1])
           .createShader(Rect.fromCircle(center: c, radius: r)),
   );
-  // Oksidasi: kepala kusam kecokelatan di sisi kanan-bawah + cincin karat di celah lubang.
-  canvas.drawCircle(
-    c,
-    r,
-    Paint()
-      ..shader = const RadialGradient(center: Alignment(0.45, 0.5), radius: 0.9, colors: [Color(0x559C4A1A), Color(0x1F7A2E0E), Color(0x00000000)])
-          .createShader(Rect.fromCircle(center: c, radius: r)),
-  );
-  canvas.drawCircle(c, r * 1.1, Paint()..style = PaintingStyle.stroke..strokeWidth = r * 0.22..color = const Color(0x407A2E0E));
   final cross = Paint()
     ..strokeWidth = r * 0.25
     ..strokeCap = StrokeCap.round
@@ -320,143 +267,4 @@ void paintScrew(Canvas canvas, Offset c, double r) {
   final a = r * 0.58;
   canvas.drawLine(c - Offset(a, 0), c + Offset(a, 0), cross);
   canvas.drawLine(c - Offset(0, a), c + Offset(0, a), cross);
-}
-
-/// Palet oksida besi (gelap → jingga).
-const rustOxide = [Color(0xFF5A2410), Color(0xFF7A2E0E), Color(0xFF9C4A1A), Color(0xFFB5651D)];
-
-/// Satu bercak karat tak beraturan di [o]: jalan acak bergumpal (inti gelap, tepi jingga), serpih kecil, lubang
-/// korosi. [spread] ≈ jari-jari bercak (dp); [alpha] meredam seluruh bercak.
-void paintRustPatch(Canvas c, Random r, Offset o, double spread, {double alpha = 1}) {
-  final blur = const MaskFilter.blur(BlurStyle.normal, 1.1);
-  final p = Paint()..maskFilter = blur;
-  var at = o;
-  var ang = r.nextDouble() * 2 * pi;
-  final n = 16 + r.nextInt(18);
-  final trail = <Offset>[];
-  for (var k = 0; k < n; k++) {
-    ang += (r.nextDouble() - 0.5) * 1.6;
-    at += Offset.fromDirection(ang, spread * (0.12 + r.nextDouble() * 0.22));
-    if ((at - o).distance > spread * 1.8) at = o + (at - o) * 0.5;
-    trail.add(at);
-    for (var j = 0; j < 3; j++) {
-      final d = Offset((r.nextDouble() - 0.5) * spread * 0.5, (r.nextDouble() - 0.5) * spread * 0.4);
-      final rad = 0.8 + r.nextDouble() * spread * 0.2;
-      final core = (at + d - o).distance < spread * 0.6;
-      p.color = rustOxide[core ? r.nextInt(2) : 1 + r.nextInt(3)].withValues(alpha: (0.07 + r.nextDouble() * 0.13) * alpha);
-      c.drawCircle(at + d, rad, p);
-    }
-  }
-  // Serpih: poligon kecil bersudut tajam (cat/oksida mengelupas) di sekitar bercak.
-  final flake = Paint();
-  for (var k = 0; k < 5 + r.nextInt(6); k++) {
-    final ctr = trail[r.nextInt(trail.length)] + Offset((r.nextDouble() - 0.5) * spread, (r.nextDouble() - 0.5) * spread);
-    final pts = [for (var v = 0; v < 4 + r.nextInt(3); v++) ctr + Offset.fromDirection(v * 1.3 + r.nextDouble(), 0.6 + r.nextDouble() * 2.2)];
-    flake.color = rustOxide[2 + r.nextInt(2)].withValues(alpha: (0.14 + r.nextDouble() * 0.16) * alpha);
-    c.drawPath(Path()..addPolygon(pts, true), flake);
-  }
-  final pit = Paint();
-  for (var k = 0; k < 10 + r.nextInt(10); k++) {
-    final ctr = trail[r.nextInt(trail.length)];
-    pit.color = Color.fromRGBO(18, 7, 2, (0.22 + r.nextDouble() * 0.2) * alpha);
-    c.drawCircle(ctr + Offset((r.nextDouble() - 0.5) * 4, (r.nextDouble() - 0.5) * 4), 0.3 + r.nextDouble() * 0.7, pit);
-  }
-}
-
-/// Karat kuat untuk muka tuts logam: korosi merembes dari tepi (bayangan dalam oksida), bercak karat di sudut/tepi,
-/// bintik oksida jingga. Tengah muka (ikon) dibiarkan relatif bersih → ikon tetap kontras. [seed] = pola per tuts.
-void paintKeyRust(Canvas canvas, Rect rect, int seed, {double amount = 1}) {
-  if (amount <= 0) return;
-  final r = Random(seed * 7919 + 13);
-  canvas.save();
-  canvas.clipRect(rect);
-  paintInsetShadow(canvas, RRect.fromRectXY(rect, 0, 0), color: Color.fromRGBO(122, 46, 14, 0.7 * amount), blur: min(rect.shortestSide * 0.22, 9));
-  paintInsetShadow(canvas, RRect.fromRectXY(rect, 0, 0), color: Color.fromRGBO(181, 101, 29, 0.35 * amount), blur: 2);
-  double toEdge() {
-    final t = pow(r.nextDouble(), 2.4) * 0.3;
-    return r.nextBool() ? t : 1 - t;
-  }
-
-  for (var i = 0; i < 4 + r.nextInt(3); i++) {
-    final horizontal = r.nextBool();
-    final at = Offset(
-      rect.left + (horizontal ? r.nextDouble() : toEdge()) * rect.width,
-      rect.top + (horizontal ? toEdge() : r.nextDouble()) * rect.height,
-    );
-    paintRustPatch(canvas, r, at, rect.shortestSide * (0.14 + r.nextDouble() * 0.14), alpha: 2.6 * amount);
-  }
-  final sp = Paint();
-  for (var i = 0; i < 26; i++) {
-    final at = Offset(rect.left + toEdge() * rect.width, rect.top + r.nextDouble() * rect.height);
-    sp.color = rustOxide[2 + r.nextInt(2)].withValues(alpha: (0.3 + r.nextDouble() * 0.35) * amount);
-    canvas.drawCircle(at, 0.4 + r.nextDouble() * 0.9, sp);
-  }
-  canvas.restore();
-}
-
-/// Lapis karat tuts (statis, punya lapisan cat sendiri sehingga gerak tuts tidak menggambar ulang bercak).
-class KeyRust extends StatelessWidget {
-  const KeyRust({super.key, required this.seed, this.amount = 1});
-  final int seed;
-  final double amount;
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-        child: RepaintBoundary(child: CustomPaint(size: Size.infinite, painter: _KeyRustPainter(seed, amount))),
-      );
-}
-
-class _KeyRustPainter extends CustomPainter {
-  const _KeyRustPainter(this.seed, this.amount);
-  final int seed;
-  final double amount;
-  @override
-  void paint(Canvas canvas, Size size) => paintKeyRust(canvas, Offset.zero & size, seed, amount: amount);
-  @override
-  bool shouldRepaint(_KeyRustPainter old) => old.seed != seed || old.amount != amount;
-}
-
-/// Patina vintage halus untuk latar (pemutar, onboarding, splash): butir film, baret film vertikal tipis, dan
-/// vinyet — tanpa karat (karat kuat hanya di tuts pemutar). Statis & di-cache ([RepaintBoundary]).
-class Patina extends StatelessWidget {
-  const Patina({super.key, this.light = false, this.seed = 5});
-  final bool light;
-  final int seed;
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-        child: RepaintBoundary(child: CustomPaint(size: Size.infinite, painter: PatinaPainter(light: light, seed: seed))),
-      );
-}
-
-class PatinaPainter extends CustomPainter {
-  const PatinaPainter({this.light = false, this.seed = 5});
-  final bool light;
-  final int seed;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final r = Random(seed);
-    Grunge.grain.paint(canvas, rect, shift: Offset(13.0 * seed, 7.0 * seed));
-    // Baret film: garis vertikal panjang yang sangat tipis.
-    for (var i = 0; i < 5; i++) {
-      final x = r.nextDouble() * size.width, y0 = r.nextDouble() * size.height * 0.5, len = size.height * (0.2 + r.nextDouble() * 0.5);
-      canvas.drawLine(
-        Offset(x, y0),
-        Offset(x + (r.nextDouble() - 0.5) * 6, y0 + len),
-        Paint()
-          ..strokeWidth = 0.6
-          ..color = light ? const Color(0x1A3C2D14) : const Color(0x14FFFFFF),
-      );
-    }
-    // Vinyet.
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = RadialGradient(radius: 0.95, colors: [const Color(0x00000000), light ? const Color(0x263C2D14) : const Color(0x73000000)], stops: const [0.55, 1])
-            .createShader(rect),
-    );
-  }
-
-  @override
-  bool shouldRepaint(PatinaPainter old) => old.light != light || old.seed != seed;
 }

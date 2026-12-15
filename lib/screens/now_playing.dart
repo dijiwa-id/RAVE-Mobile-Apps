@@ -17,7 +17,6 @@ import '../widgets/motion.dart';
 import '../widgets/vinyl.dart';
 import '../widgets/deck.dart';
 import '../widgets/share_sheet.dart';
-import '../widgets/wear.dart';
 import 'shell.dart';
 
 void openNowPlaying(BuildContext context) {
@@ -74,10 +73,7 @@ class NowPlayingScreen extends StatelessWidget {
                   stops: const [0, 0.45, 0.85],
                 ),
               ),
-              // Patina karat + butir film + vinyet di atas warna sampul (lapis statis, tidak dicat ulang saat diputar).
-              child: Stack(fit: StackFit.expand, children: [
-              const Patina(),
-              SafeArea(
+              child: SafeArea(
                 child: LayoutBuilder(builder: (context, box) {
                   // Semua baris memakai gutter yang sama ([Rave.gutter]); tombol ikon di tepi diberi padding
                   // gutter − sisipan ikon → MUKA ikon yang terlihat sejajar tepi isi, area sentuh tetap 48 dp.
@@ -212,14 +208,11 @@ class NowPlayingScreen extends StatelessWidget {
                             gap: gap,
                             padding: pad,
                             children: [
-                              DeckKey(semantic: s.shuffle, label: 'SHUFFLE', wear: 1, toggle: true, active: p.shuffle, locked: p.ad != null, width: w[0], height: small, onTap: () => toggleShuffleWithToast(context), child: const Icon(Icons.shuffle_rounded)),
-                              DeckKey(semantic: s.prev, label: 'PREV', wear: 2, locked: p.ad != null, width: w[1], height: main, onTap: p.prev, child: const Icon(Icons.skip_previous_rounded)),
+                              DeckKey(semantic: s.shuffle, wear: 1, toggle: true, active: p.shuffle, locked: p.ad != null, width: w[0], height: small, onTap: () => toggleShuffleWithToast(context), child: const Icon(Icons.shuffle_rounded)),
+                              DeckKey(semantic: s.prev, wear: 2, locked: p.ad != null, width: w[1], height: main, onTap: p.prev, child: const Icon(Icons.skip_previous_rounded)),
                               DeckKey(
                                 semantic: p.playing ? s.pause : s.play,
                                 play: true,
-                                // PLAY terkunci turun selama memutar (latching tape deck).
-                                active: p.playing,
-                                label: p.playing ? 'PAUSE' : 'PLAY',
                                 wear: 3,
                                 width: w[2],
                                 height: main,
@@ -228,11 +221,10 @@ class NowPlayingScreen extends StatelessWidget {
                                     ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Rave.ink))
                                     : Icon(p.error != null ? Icons.refresh_rounded : p.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
                               ),
-                              DeckKey(semantic: s.next, label: 'NEXT', wear: 4, locked: p.ad != null, width: w[3], height: main, onTap: p.next, child: const Icon(Icons.skip_next_rounded)),
+                              DeckKey(semantic: s.next, wear: 4, locked: p.ad != null, width: w[3], height: main, onTap: p.next, child: const Icon(Icons.skip_next_rounded)),
                               DeckKey(
                                 key: const Key('np-last'),
                                 semantic: s.repeat,
-                                label: 'REPEAT',
                                 wear: 5,
                                 toggle: true,
                                 active: p.repeat != LoopMode.off,
@@ -262,7 +254,6 @@ class NowPlayingScreen extends StatelessWidget {
                     ]);
                 }),
               ),
-              ]),
             ),
             ),
           ),

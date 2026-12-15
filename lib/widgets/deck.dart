@@ -1,6 +1,4 @@
 import 'dart:math';
-import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -98,7 +96,6 @@ class DeckKey extends StatefulWidget {
     this.width = 52,
     this.height = 44,
     this.wear = 0,
-    this.label,
     required this.semantic,
   });
   final Widget child;
@@ -106,9 +103,6 @@ class DeckKey extends StatefulWidget {
   final bool toggle, active, play, locked;
   final double width, height;
   final String semantic;
-
-  /// Teks tercetak di bawah simbol (mis. PLAY, PAUSE) seperti tuts tape deck — dekoratif (semantik dari [semantic]).
-  final String? label;
 
   /// Indeks pola aus (geser tekstur) — tuts sebaris diberi indeks berbeda agar retak & baretnya tidak kembar.
   final int wear;
@@ -130,19 +124,12 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
   bool _held = false;
   bool _reduced = false; // diperbarui di build — aman dibaca saat widget sedang dilepas
 
-  /// Toggle aktif & PLAY yang sedang memutar tetap "terkunci" setengah turun (latching tape deck).
-  double get _rest => (widget.toggle || widget.play) && widget.active ? DeckKey.latched : 0;
-
-  @override
-  void initState() {
-    super.initState();
-    MetalTex.ensure();
-  }
+  double get _rest => widget.toggle && widget.active ? DeckKey.latched : 0;
 
   @override
   void didUpdateWidget(DeckKey old) {
     super.didUpdateWidget(old);
-    if (!_held && (old.active != widget.active || old.toggle != widget.toggle || old.play != widget.play)) _settle();
+    if (!_held && (old.active != widget.active || old.toggle != widget.toggle)) _settle();
   }
 
   @override
@@ -249,19 +236,7 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
                             ),
                             foregroundDecoration: _Bevel(light: Color.lerp(look.hiUp, look.hiDown, t)!, dark: Color.lerp(look.loUp, look.loDown, t)!),
                             child: Stack(alignment: Alignment.center, children: [
-                              // Muka logam: krom/baja sikat foto + karat foto (CC0) yang menumpuk di tepi, sudut & sela —
-                              // lapis statis tersendiri. Sebelum tekstur termuat: karat prosedural sebagai cadangan.
-                              Positioned.fill(
-                                child: ValueListenableBuilder<bool>(
-                                  valueListenable: MetalTex.ready,
-                                  builder: (context, ok, _) => ok
-                                      ? RepaintBoundary(child: CustomPaint(painter: _MetalFace(look: look, seed: widget.wear, light: light)))
-                                      : KeyRust(seed: widget.wear, amount: look.rust),
-                                ),
-                              ),
                               Positioned.fill(child: Wear(layers: look.wear, shift: DeckKey._wearShift[widget.wear % DeckKey._wearShift.length], soot: look.soot)),
-                              // Tuts tertekan/terkunci sedikit lebih gelap (masuk ke sumur, cahaya terhalang).
-                              if (t > 0) Positioned.fill(child: ColoredBox(color: Color.fromRGBO(0, 0, 0, 0.16 * t))),
                               // Kilau plastik memudar saat tuts turun (web: tuts tertekan tanpa kilau).
                               Positioned.fill(child: CustomPaint(painter: _KeyGloss(look: look, amount: 1 - t))),
                               IconTheme(
@@ -271,18 +246,7 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
                                   size: widget.height * 0.5,
                                   shadows: [Shadow(color: look.iconShadow.withValues(alpha: look.iconShadow.a * (1 - 0.6 * t)), offset: look.iconShadowAt)],
                                 ),
-                                child: widget.label == null
-                                    ? widget.child
-                                    : Builder(builder: (context) {
-                                        final it = IconTheme.of(context);
-                                        return Column(mainAxisSize: MainAxisSize.min, children: [
-                                          IconTheme(data: it.copyWith(size: widget.height * 0.4), child: widget.child),
-                                          const SizedBox(height: 1),
-                                          ExcludeSemantics(
-                                            child: Text(widget.label!, maxLines: 1, style: Rave.label(size: 7, color: it.color ?? look.icon).copyWith(letterSpacing: 0.8, shadows: it.shadows)),
-                                          ),
-                                        ]);
-                                      }),
+                                child: widget.child,
                               ),
                               if (widget.toggle)
                                 Positioned(
@@ -340,8 +304,6 @@ class _KeyLook {
     required this.soot,
     required this.ledOff,
     required this.wear,
-    required this.rust,
-    this.steel,
   });
   final List<Color> up, down, skirt, sheet;
   final Color hiUp, loUp, hiDown, loDown, icon, iconOn, iconShadow, polish, shade, soot, ledOff;
@@ -349,12 +311,6 @@ class _KeyLook {
   final Size polishR;
   final double polishY;
   final List<Grunge> wear;
-
-  /// Kekuatan karat tuts (0 = bersih, 1 = penuh) — ikon tetap kontras karena karat terkumpul di tepi/sudut.
-  final double rust;
-
-  /// Nada krom/baja sikat (modulasi tekstur foto); null = tanpa logam (PLAY berenamel mustard).
-  final Color? steel;
 
   static const grey = _KeyLook(
     up: [Deck.keyTop, Deck.keyMid, Deck.keyBot],
@@ -365,20 +321,17 @@ class _KeyLook {
     loUp: Deck.loLight,
     hiDown: Color(0xFF16151A),
     loDown: Color(0xFF6D6977),
-    // Simbol dicetak hitam di krom, tepi terang di bawah (kesan dicap/diembos).
-    icon: Color(0xFF141317),
-    iconOn: Color(0xFF141317),
-    iconShadow: Color(0x99FFFFFF),
-    iconShadowAt: Offset(0, 1),
+    icon: Color(0xFFE4E1EA),
+    iconOn: Color(0xFFE4E1EA),
+    iconShadow: Color(0xDE000000),
+    iconShadowAt: Offset(1, 1),
     polish: Color(0x0DFFFFFF),
     polishR: Size(0.55, 0.5),
     polishY: 0.5,
     shade: Color(0x47000000),
     soot: Color(0x66000000),
     ledOff: Deck.ledOff,
-    wear: [Grunge.rustFine, Grunge.grain, Grunge.scratch, Grunge.keyCracks],
-    rust: 1,
-    steel: Color(0xFFE6E6EA),
+    wear: [Grunge.grain, Grunge.scratch, Grunge.keyCracks],
   );
 
   // Baret putih tak tampak di krem → hanya butir & retak; simbol terukir (tepi putih di bawah).
@@ -401,9 +354,7 @@ class _KeyLook {
     shade: Color(0x2E3C2D14),
     soot: Color(0x2E3C2D14),
     ledOff: Color(0xFFBDB197),
-    wear: [Grunge.rustFine, Grunge.grain, Grunge.keyCracks],
-    rust: 0.85,
-    steel: Color(0xFFFFFFFF),
+    wear: [Grunge.grain, Grunge.keyCracks],
   );
 
   static const play = _KeyLook(
@@ -425,8 +376,7 @@ class _KeyLook {
     shade: Color(0x59785000),
     soot: Color(0x66000000),
     ledOff: Deck.ledOff,
-    wear: [Grunge.rustFine, Grunge.grain, Grunge.scratch, Grunge.keyCracks],
-    rust: 0.75,
+    wear: [Grunge.grain, Grunge.scratch, Grunge.keyCracks],
   );
 }
 
@@ -780,7 +730,7 @@ class _DeckRoundState extends State<DeckRound> {
                   child: RepaintBoundary(
                     child: CustomPaint(
                       size: Size.square(widget.size),
-                      painter: _KnobPainter(sunken: _down, light: light, seed: widget.icon.codePoint),
+                      painter: _KnobPainter(sunken: _down, light: light),
                       child: SizedBox.square(
                         dimension: widget.size,
                         child: Icon(
@@ -809,9 +759,8 @@ class _DeckRoundState extends State<DeckRound> {
 }
 
 class _KnobPainter extends CustomPainter {
-  const _KnobPainter({required this.sunken, required this.light, this.seed = 0});
+  const _KnobPainter({required this.sunken, required this.light});
   final bool sunken, light;
-  final int seed;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -858,7 +807,7 @@ class _KnobPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_KnobPainter old) => old.sunken != sunken || old.light != light || old.seed != seed;
+  bool shouldRepaint(_KnobPainter old) => old.sunken != sunken || old.light != light;
 }
 
 /// Pelat deck tape vintage (web `.deck-worn`/`.deck-plate`): plastik satu warna — gelap `#161518`, krem di tema terang —
@@ -947,103 +896,4 @@ class _PlatePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PlatePainter old) => old.light != light || old.radius != radius || old.screws != screws || old.frame != frame || old.shift != shift;
-}
-
-/// Tekstur foto CC0 (ambientCG, lihat `assets/textures/CREDITS.md`): baja sikat, warna karat, dan peta tinggi karat.
-/// Dimuat sekali (lazy) saat tuts pertama dibuat; [ready] memberi tahu tuts untuk beralih dari karat prosedural.
-abstract final class MetalTex {
-  static ui.Image? steel, rust, height;
-  static final ready = ValueNotifier(false);
-  static Future<void>? _loading;
-
-  static void ensure() => load();
-
-  /// Muat (sekali). Galat (mis. aset hilang) → tetap pakai cadangan prosedural.
-  static Future<void> load() => _loading ??= () async {
-        try {
-          Future<ui.Image> img(String a) async {
-            final d = await rootBundle.load(a);
-            final codec = await ui.instantiateImageCodec(d.buffer.asUint8List());
-            return (await codec.getNextFrame()).image;
-          }
-
-          final r = await Future.wait([img('assets/textures/brushed-steel.webp'), img('assets/textures/rust-color.webp'), img('assets/textures/rust-height.webp')]);
-          steel = r[0];
-          rust = r[1];
-          height = r[2];
-          ready.value = true;
-        } catch (_) {}
-      }();
-}
-
-/// Muka tuts logam: baja sikat foto (arah sikat mendatar, digeser per tuts) dimodulasi [_KeyLook.steel], lalu karat
-/// foto (diputar & digeser per tuts) yang hanya tampak di tempat peta tinggi karat "menembus" DAN dekat tepi/sudut
-/// (korosi merayap dari sela tuts); sisa sedikit di tengah. PLAY: enamel mustard dengan karat di tepi (cat terkelupas).
-class _MetalFace extends CustomPainter {
-  const _MetalFace({required this.look, required this.seed, required this.light});
-  final _KeyLook look;
-  final int seed;
-  final bool light;
-
-  static Float64List _m(double scale, double angle, Offset shift) {
-    final c = cos(angle) * scale, s = sin(angle) * scale;
-    return Float64List.fromList([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, shift.dx, shift.dy, 0, 1]);
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final r = Random(seed * 97 + 3);
-    final steel = MetalTex.steel, rust = MetalTex.rust, height = MetalTex.height;
-    if (steel == null || rust == null || height == null) return;
-    if (look.steel != null) {
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..shader = ImageShader(steel, TileMode.mirror, TileMode.mirror, _m(0.45, 0, Offset(-r.nextDouble() * 200, -r.nextDouble() * 200)))
-          ..colorFilter = ColorFilter.mode(look.steel!, BlendMode.modulate)
-          ..filterQuality = FilterQuality.medium,
-      );
-    }
-    if (look.rust <= 0) return;
-    final angle = r.nextDouble() * 2 * pi, shift = Offset(-r.nextDouble() * 400, -r.nextDouble() * 400);
-    canvas.saveLayer(rect, Paint());
-    canvas.drawRect(rect, Paint()..shader = ImageShader(rust, TileMode.mirror, TileMode.mirror, _m(0.32, angle, shift))..filterQuality = FilterQuality.medium);
-    // Topeng 1 — sebaran: kuat di tepi & sudut (cincin kabur), sedikit di tengah.
-    canvas.saveLayer(rect, Paint()..blendMode = BlendMode.dstIn);
-    final a = look.rust * (light ? 0.85 : 1);
-    canvas.drawRect(rect, Paint()..color = Color.fromRGBO(255, 255, 255, 0.05 * a));
-    final band = size.shortestSide * 0.12;
-    canvas.drawPath(
-      Path()
-        ..fillType = PathFillType.evenOdd
-        ..addRect(rect.inflate(band))
-        ..addRect(rect.deflate(band)),
-      Paint()
-        ..color = Color.fromRGBO(255, 255, 255, a)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, band * 0.7),
-    );
-    for (final corner in [rect.topLeft, rect.topRight, rect.bottomLeft, rect.bottomRight]) {
-      if (r.nextDouble() < 0.5) {
-        canvas.drawCircle(corner, size.shortestSide * (0.16 + r.nextDouble() * 0.16), Paint()..color = Color.fromRGBO(255, 255, 255, a)..maskFilter = MaskFilter.blur(BlurStyle.normal, band * 0.6));
-      }
-    }
-    canvas.restore();
-    // Topeng 2 — tambalan karat tak beraturan dari peta tinggi foto (luminans → alfa, kontras tinggi).
-    canvas.saveLayer(rect, Paint()..blendMode = BlendMode.dstIn);
-    const g = 2.8, bias = -0.8;
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = ImageShader(height, TileMode.mirror, TileMode.mirror, _m(0.64, angle, shift * 0.5))
-        ..colorFilter = const ColorFilter.matrix([0, 0, 0, 0, 255, 0, 0, 0, 0, 255, 0, 0, 0, 0, 255, 0.2126 * g, 0.7152 * g, 0.0722 * g, 0, bias * 255]),
-    );
-    canvas.restore();
-    canvas.restore();
-    // Bayang korosi tipis di sela (tepi tuts menggelap kecokelatan).
-    paintInsetShadow(canvas, RRect.fromRectXY(rect, 0, 0), color: Color.fromRGBO(70, 26, 8, 0.45 * a), blur: 2.5);
-  }
-
-  @override
-  bool shouldRepaint(_MetalFace old) => old.look != look || old.seed != seed || old.light != light;
 }
