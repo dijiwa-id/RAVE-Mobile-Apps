@@ -8,7 +8,10 @@ tag git `mobile-vX.Y.Z`. Kompatibel dengan API gateway RAVE `/v1`.
 
 ### Diubah
 - Pemutar: retak & aus deck ditipiskan (grunge halus), tetap senada web & desktop.
-- Splash & slide sambutan: logo resmi RAVE beranimasi (jatuh & memantul) menggantikan huruf potongan kertas; splash bisa dilewati dengan ketukan.
+- **Splash interaktif, identik di mobile & desktop**: logo resmi RAVE jatuh di atas piringan khas RAVE yang bisa diputar
+  (scratch) — pita penanda mustard, inersia, cincin equalizer bereaksi pada kecepatan putar. Masuk otomatis ±3 dtk,
+  menunggu selama dimainkan; ketuk/klik untuk melewati; menghormati "kurangi gerakan".
+- Slide sambutan: logo resmi RAVE beranimasi.
 
 ## [0.4.2] - 2026-12-14
 

@@ -13,6 +13,7 @@ import 'package:rave_mobile/player/player.dart';
 import 'package:rave_mobile/screens/home.dart';
 import 'package:rave_mobile/screens/intro.dart';
 import 'package:rave_mobile/screens/now_playing.dart';
+import 'package:rave_mobile/screens/splash.dart';
 import 'package:rave_mobile/widgets/mini_player.dart';
 import 'package:rave_mobile/widgets/motion.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -78,24 +79,74 @@ void main() {
     });
   }
 
-  testWidgets('splash: logo jatuh, selesai sekali, bisa dilewati', (t) async {
+  Future<(AppState, List<int>)> splash(WidgetTester t) async {
     final app = await _app(t);
-    var done = 0;
-    await _mount(t, app, DarkZone(child: Splash(onDone: () => done++)));
+    final done = <int>[];
+    await _mount(t, app, DarkZone(child: Splash(onDone: () => done.add(1))));
     // Gambar aset didekode di luar waktu uji.
-    await t.runAsync(() => precacheImage(const AssetImage('assets/brand/rave-logo-xl.webp'), _key.currentContext!));
+    await t.runAsync(() async {
+      await precacheImage(const AssetImage('assets/brand/rave-logo-xl.webp'), _key.currentContext!);
+      await precacheImage(const AssetImage('assets/textures/rave-vinyl.webp'), _key.currentContext!);
+    });
+    return (app, done);
+  }
+
+  Future<void> run(WidgetTester t, int ms) async {
+    for (var i = 0; i < ms ~/ 16; i++) {
+      await t.pump(const Duration(milliseconds: 16));
+    }
+  }
+
+  testWidgets('splash: masuk otomatis ±3 dtk, sekali saja', (t) async {
+    final (_, done) = await splash(t);
     var at = 0;
-    for (final ms in [400, 800, 1000, 1200, 1700, 2250]) {
-      await t.pump(Duration(milliseconds: ms - at));
+    for (final ms in [400, 752, 944, 1296, 2400]) {
+      await run(t, ms - at);
       at = ms;
       await _shot(t, 'splash-$ms');
     }
-    expect(done, 0);
-    await t.pump(const Duration(milliseconds: 100));
-    await t.pump(const Duration(milliseconds: 100));
-    expect(done, 1);
-    await t.tapAt(const Offset(200, 400));
-    expect(done, 1, reason: 'ketukan setelah selesai tidak memanggil onDone lagi');
+    expect(done, isEmpty);
+    await run(t, 800);
+    expect(done, hasLength(1));
+    await t.tapAt(const Offset(200, 100));
+    expect(done, hasLength(1), reason: 'ketukan setelah selesai tidak memanggil onDone lagi');
+  });
+
+  testWidgets('splash: ketuk → langsung masuk', (t) async {
+    final (_, done) = await splash(t);
+    await run(t, 500);
+    await t.tapAt(const Offset(206, 430)); // di atas piringan, tanpa memutar
+    expect(done, hasLength(1));
+  });
+
+  testWidgets('splash: scratch memutar piringan, menunggu selama dipegang, meluncur saat dilepas', (t) async {
+    final (_, done) = await splash(t);
+    await run(t, 1600);
+    final st = t.state<SplashState>(find.byType(Splash));
+    const c = Offset(206, 915 * 0.475);
+    Offset at(double a) => c + Offset.fromDirection(a, 110);
+    final g = await t.startGesture(at(0));
+    final a0 = st.angle;
+    for (var i = 1; i <= 10; i++) {
+      await g.moveTo(at(i * 0.1), timeStamp: Duration(milliseconds: 16 * i));
+      await t.pump(const Duration(milliseconds: 16));
+    }
+    expect(st.angle - a0, closeTo(1, 0.02), reason: 'piringan mengikuti jari');
+    await run(t, 3000);
+    expect(done, isEmpty, reason: 'menunggu selama piringan dipegang');
+    for (var i = 1; i <= 30; i++) {
+      await g.moveTo(at(1 + i * 0.3), timeStamp: Duration(milliseconds: 4000 + 16 * i));
+      await t.pump(const Duration(milliseconds: 16));
+    }
+    expect(st.energy, greaterThan(0.5), reason: 'equalizer melonjak');
+    await _shot(t, 'splash-scratch');
+    await g.up();
+    final a1 = st.angle;
+    await run(t, 160);
+    expect(st.angle - a1, greaterThan(1), reason: 'inersia');
+    expect(done, isEmpty);
+    await run(t, 1900);
+    expect(done, hasLength(1));
   });
 
   testWidgets('onboarding: logo & langkah', (t) async {

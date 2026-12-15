@@ -17,6 +17,7 @@ import '../widgets/motion.dart';
 import '../widgets/vinyl.dart';
 import 'login.dart';
 import 'shell.dart';
+import 'splash.dart';
 
 /// Gerbang pembuka: splash animasi → onboarding (sekali, saat pertama dibuka) → aplikasi (sebagai tamu atau akun).
 class IntroGate extends StatefulWidget {
@@ -66,133 +67,6 @@ class _IntroGateState extends State<IntroGate> {
       switchInCurve: Curves.easeOutCubic,
       transitionBuilder: (c, a) => FadeTransition(opacity: a, child: ScaleTransition(scale: Tween(begin: 1.04, end: 1.0).animate(a), child: c)),
       child: KeyedSubtree(key: ValueKey(stage), child: child),
-    );
-  }
-}
-
-// ======================================================================= SPLASH
-
-/// Splash (sekerangka dengan desktop): piringan berputar masuk di cahaya ungu, logo resmi RAVE jatuh & memantul,
-/// stiker menempel. Ketuk → lewati; kurangi gerakan → komposisi akhir langsung tampil sebentar.
-class Splash extends StatefulWidget {
-  const Splash({super.key, required this.onDone});
-  final VoidCallback onDone;
-  @override
-  State<Splash> createState() => _SplashState();
-}
-
-class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
-  late final c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2300));
-  bool _started = false, _done = false, _still = false;
-
-  @override
-  void initState() {
-    super.initState();
-    c.addStatusListener((s) {
-      if (s == AnimationStatus.completed) _finish();
-    });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    _still = RaveMotion.reduced(context);
-    if (_still) c.duration = const Duration(milliseconds: 800);
-    c.forward();
-    HapticFeedback.lightImpact();
-  }
-
-  void _finish() {
-    if (_done) return;
-    _done = true;
-    widget.onDone();
-  }
-
-  @override
-  void dispose() {
-    c.dispose();
-    super.dispose();
-  }
-
-  double _iv(double a, double b, [Curve curve = Curves.easeOutBack]) => _still ? 1 : Interval(a, b, curve: curve).transform(c.value);
-
-  @override
-  Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final disc = min(size.width, size.height) * 0.92;
-    final logo = min(size.width * 0.80, 380.0);
-    return Scaffold(
-      backgroundColor: Rave.canvas,
-      body: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _finish,
-        child: AnimatedBuilder(
-        animation: c,
-        builder: (context, _) {
-          final discIn = _iv(0.0, 0.45, Curves.easeOutCubic);
-          final drop = _iv(0.30, 0.62);
-          return Stack(fit: StackFit.expand, children: [
-            // Latar: gradien ungu yang "menyala" dari tengah.
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  radius: 0.9 + 0.3 * discIn,
-                  colors: [Color.lerp(Rave.canvas, Rave.purple, discIn)!, Rave.plum.withValues(alpha: discIn), Rave.canvas],
-                  stops: const [0, 0.55, 1],
-                ),
-              ),
-            ),
-            // Piringan hitam berputar masuk dari bawah.
-            Positioned(
-              left: (size.width - disc) / 2,
-              top: size.height * 0.5 - disc / 2 + (1 - discIn) * size.height * 0.6,
-              child: Transform.rotate(
-                angle: _still ? 0 : c.value * pi * 3,
-                child: Opacity(opacity: discIn.clamp(0, 1), child: Vinyl(size: disc, label: Rave.purple)),
-              ),
-            ),
-            // Logo resmi jatuh dari atas dengan pantulan kecil.
-            Center(
-              child: Opacity(
-                opacity: _iv(0.30, 0.42, Curves.easeOut),
-                child: Transform.translate(
-                  offset: Offset(0, (1 - drop) * -140),
-                  child: Transform.rotate(angle: (1 - drop) * -0.16, child: RaveLogoShadow(width: logo)),
-                ),
-              ),
-            ),
-            // Stiker menempel di bawah wordmark.
-            Align(
-              alignment: const Alignment(0.45, 0.27),
-              child: Transform.scale(
-                scale: _iv(0.72, 0.9).clamp(0, 2),
-                child: Transform.rotate(
-                  angle: -0.08,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(color: Rave.paper, border: Border.all(color: Rave.paper, width: 2), boxShadow: Rave.hardShadow),
-                    child: Text('DIY · INDIE · LIVE', style: Rave.label(size: 11, color: Rave.ink)),
-                  ),
-                ),
-              ),
-            ),
-            // Nomor katalog ala label rekaman.
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: MediaQuery.paddingOf(context).bottom + 28,
-              child: Opacity(
-                opacity: _iv(0.6, 0.9, Curves.easeOut).clamp(0, 1),
-                child: Text('RV-MOBILE · ${DateTime.now().year} · DIJIWA.ID', textAlign: TextAlign.center, style: Rave.label(size: 10, color: Rave.paper.withValues(alpha: 0.55))),
-              ),
-            ),
-            const IgnorePointer(child: Grain()),
-          ]);
-        },
-      ),
-      ),
     );
   }
 }
@@ -450,33 +324,6 @@ class _Welcome extends StatelessWidget {
         ]),
       );
     });
-  }
-}
-
-/// Logo resmi + bayangan sablon (offset keras) seperti elemen RAVE lain.
-class RaveLogoShadow extends StatelessWidget {
-  const RaveLogoShadow({super.key, required this.width});
-  final double width;
-
-  /// Lebar / tinggi logo.
-  static const aspect = 420 / 246;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget img({Color? color, String? label}) => Image.asset(
-          'assets/brand/rave-logo-xl.webp',
-          width: width,
-          height: width / aspect,
-          color: color,
-          filterQuality: FilterQuality.medium,
-          semanticLabel: label,
-          excludeFromSemantics: label == null,
-        );
-    final d = (width * 0.016).clamp(2.0, 6.0);
-    return Stack(clipBehavior: Clip.none, children: [
-      Positioned(left: d, top: d, child: img(color: Rave.shadow)),
-      img(label: 'RAVE'),
-    ]);
   }
 }
 

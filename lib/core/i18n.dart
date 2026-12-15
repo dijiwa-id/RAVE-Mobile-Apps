@@ -136,6 +136,7 @@ class S {
   String get ob3Title => _('Dukung artismu', 'Back your artists');
   String get ob3Body => _('Setiap putaran tercatat untuk royalti artis. Ikuti, tonton live, dan beli tiket gig langsung dari RAVE.', 'Every play is counted toward artist royalties. Follow, watch live and buy gig tickets right in RAVE.');
   String get obNext => _('Lanjut', 'Next');
+  String get splashHint => _('Putar piringannya · ketuk untuk masuk', 'Spin the record · tap to enter');
   String get obStart => _('Mulai', 'Get started');
   String get obCityTitle => _('Kamu dari kota mana?', 'Where are you based?');
   String get obCityHint => _('Untuk gig, artis lokal & rekomendasi skena kotamu.', 'For gigs, local artists & your city scene.');
