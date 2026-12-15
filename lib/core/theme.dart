@@ -248,27 +248,12 @@ extension RaveThemeContext on BuildContext {
 class DarkZone extends StatelessWidget {
   const DarkZone({super.key, required this.child});
   final Widget child;
-
-  /// Warna tema APLIKASI (di luar pulau gelap terdekat) — mis. deck pemutar berganti plastik krem di tema terang
-  /// walau berada di dalam [DarkZone].
-  static RaveColors appColors(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_AppColors>()?.colors ?? context.rc;
-
   @override
-  Widget build(BuildContext context) => _AppColors(
-        colors: appColors(context),
-        child: Theme(
-          data: Rave.dark,
-          child: IconTheme(
-            data: const IconThemeData(color: Rave.paper),
-            child: DefaultTextStyle.merge(style: const TextStyle(color: Rave.paper), child: child),
-          ),
+  Widget build(BuildContext context) => Theme(
+        data: Rave.dark,
+        child: IconTheme(
+          data: const IconThemeData(color: Rave.paper),
+          child: DefaultTextStyle.merge(style: const TextStyle(color: Rave.paper), child: child),
         ),
       );
-}
-
-class _AppColors extends InheritedWidget {
-  const _AppColors({required this.colors, required super.child});
-  final RaveColors colors;
-  @override
-  bool updateShouldNotify(_AppColors old) => old.colors != colors;
 }

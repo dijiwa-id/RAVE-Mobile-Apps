@@ -6,6 +6,9 @@ tag git `mobile-vX.Y.Z`. Kompatibel dengan API gateway RAVE `/v1`.
 
 ## [Unreleased]
 
+### Diubah
+- Tampilan pemutar & mode terang dikembalikan ke gaya 0.4.1 (deck vintage lusuh & mode krem 0.4.2 dibatalkan).
+
 ## [0.4.2] - 2026-12-14
 
 ### Diubah

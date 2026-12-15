@@ -35,9 +35,6 @@ class MiniPlayer extends StatelessWidget {
         }
         final c = p.current;
         if (c == null) return const SizedBox.shrink();
-        // Warna teks mengikuti kulit deck (pelat krem di tema terang), bukan pulau gelap.
-        final deck = DarkZone.appColors(context);
-        final side = BorderSide(color: deck.isLight ? Deck.creamEdge : Rave.line, width: MiniPlayer.border);
         return GestureDetector(
           onTap: () => openNowPlaying(context),
           // Tahan lama → lembar bagikan lagu (bilah mini terlalu sempit untuk tombol ke-3; sama dengan baris lagu).
@@ -45,54 +42,49 @@ class MiniPlayer extends StatelessWidget {
           onVerticalDragEnd: (d) => (d.primaryVelocity ?? 0) < -200 ? openNowPlaying(context) : null,
           child: Container(
             margin: const EdgeInsets.fromLTRB(MiniPlayer.margin, 0, MiniPlayer.margin, 4),
-            // Strip deck kecil (web mini-player `.deck-worn` + garis atas mustard): pelat plastik aus satu warna.
-            decoration: BoxDecoration(border: Border(top: const BorderSide(color: Rave.mustard, width: 2), left: side, right: side, bottom: side), boxShadow: deck.hard()),
-            child: DeckPlate(
-              radius: 0,
-              shadow: false,
-              shift: const Offset(-23, -151),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Padding(
-                  // margin + bingkai + padding = gutter → sampul & tombol terakhir sejajar tepi isi halaman.
-                  padding: const EdgeInsets.symmetric(horizontal: MiniPlayer.inset, vertical: 2),
-                  child: Row(children: [
-                    Hero(tag: 'cover', child: Cover(c.imageUrl, key: const Key('mini-cover'), size: 44)),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(c.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Rave.body(weight: FontWeight.w700, color: deck.text)),
-                        Text(p.error ?? c.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: Rave.body(size: 12.5, color: p.error != null ? deck.accent : deck.muted)),
-                      ]),
+            decoration: BoxDecoration(color: Rave.raised, border: Border.all(color: Rave.line, width: MiniPlayer.border), boxShadow: Rave.hardShadow),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Padding(
+                // margin + bingkai + padding = gutter → sampul & tombol terakhir sejajar tepi isi halaman.
+                padding: const EdgeInsets.symmetric(horizontal: MiniPlayer.inset, vertical: 2),
+                child: Row(children: [
+                  Hero(tag: 'cover', child: Cover(c.imageUrl, key: const Key('mini-cover'), size: 44)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(c.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Rave.body(weight: FontWeight.w700)),
+                      Text(p.error ?? c.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: Rave.body(size: 12.5, color: p.error != null ? Rave.mustard : Rave.muted)),
+                    ]),
+                  ),
+                  if (app.api.authed && c.kind == 'track')
+                    IconButton(
+                      tooltip: app.likes.has(c.id) ? s.unlike : s.like,
+                      onPressed: () => toggleLike(context, c.id, image: c.imageUrl),
+                      icon: LikeHeart(liked: app.likes.has(c.id), color: Rave.paper),
                     ),
-                    if (app.api.authed && c.kind == 'track')
-                      IconButton(
-                        tooltip: app.likes.has(c.id) ? s.unlike : s.like,
-                        onPressed: () => toggleLike(context, c.id, image: c.imageUrl),
-                        icon: LikeHeart(liked: app.likes.has(c.id), color: deck.text),
-                      ),
-                    const SizedBox(width: 4),
-                    DeckKey(
-                      key: const Key('mini-last'),
-                      semantic: p.playing ? s.pause : s.play,
-                      play: true,
-                      width: 48,
-                      height: 40,
-                      onTap: p.error != null ? p.retry : p.toggle,
-                      child: p.buffering && p.error == null
-                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.2, color: Rave.ink))
-                          : Icon(p.error != null ? Icons.refresh_rounded : p.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
-                    ),
-                  ]),
-                ),
-                StreamBuilder<Duration>(
-                  stream: p.position,
-                  builder: (_, snap) {
-                    final d = p.duration.inMilliseconds;
-                    return DeckMeter(value: d == 0 ? 0.0 : (snap.data?.inMilliseconds ?? 0) / d);
-                  },
-                ),
-              ]),
-            ),
+                  const SizedBox(width: 4),
+                  DeckKey(
+                    key: const Key('mini-last'),
+                    semantic: p.playing ? s.pause : s.play,
+                    play: true,
+                    width: 48,
+                    height: 40,
+                    onTap: p.error != null ? p.retry : p.toggle,
+                    child: p.buffering && p.error == null
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.2, color: Rave.ink))
+                        : Icon(p.error != null ? Icons.refresh_rounded : p.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                  ),
+                ]),
+              ),
+              StreamBuilder<Duration>(
+                stream: p.position,
+                builder: (_, snap) {
+                  final d = p.duration.inMilliseconds;
+                  final v = d == 0 ? 0.0 : ((snap.data?.inMilliseconds ?? 0) / d).clamp(0.0, 1.0);
+                  return LinearProgressIndicator(value: v, minHeight: 3, color: Rave.mustard, backgroundColor: const Color(0xFF0A090C));
+                },
+              ),
+            ]),
           ),
         );
       },
