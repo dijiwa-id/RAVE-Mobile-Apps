@@ -553,6 +553,7 @@ class S {
 
   // S&K wajib setuju (#115)
   String get termsAgreePre => _('Saya setuju dengan ', 'I agree to the ');
+  String termsVersionSuffix(String v) => _(' (versi $v)', ' (version $v)');
   String get termsAnd => _(' dan ', ' and ');
   String get termsAgreeNeeded => _('Centang persetujuan Ketentuan Layanan & Kebijakan Privasi dulu ya.', 'Please tick the Terms of Service and Privacy Policy box first.');
   String get termsRequiredErr => _('Pendaftaran butuh persetujuan Ketentuan Layanan & Kebijakan Privasi. Centang dulu, lalu coba lagi.', 'Signing up needs your agreement to the Terms of Service and Privacy Policy. Tick the box and try again.');

@@ -71,6 +71,8 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
   /// dengan `accept_terms_version` = [_termsVersion] (setting publik `legal.terms_version`).
   String? _termsVersion;
   bool _agree = false, _termsErr = false, _needTerms = false;
+  /// Versi persis yang tampil di label saat pengguna mencentang — inilah yang dikirim sebagai `accept_terms_version`.
+  String? _agreedVersion;
 
   @override
   void initState() {
@@ -92,7 +94,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
 
   /// Gerbang S&K sebelum OTP/sosial: kotak belum dicentang → tandai & beri pesan, jangan kirim apa pun.
   bool _termsOk(S s) {
-    if (termsAllowSignIn(_needTerms ? _termsVersion : null, _agree)) return true;
+    if (termsAllowSignIn(_needTerms ? _termsVersion : null, _agree && _agreedVersion == _termsVersion)) return true;
     setState(() => (_termsErr = true, _err = s.termsAgreeNeeded));
     return false;
   }
@@ -101,11 +103,11 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
   Future<void> _onTermsRequired(S s, [String? fromError]) async {
     await _loadTerms();
     if (!mounted) return;
-    // Config belum terbaca → pakai versi aktif yang dibawa galat TERMS_REQUIRED.
-    if (_termsVersion == null && fromError != null) _termsVersion = fromError;
+    // Versi dari galat TERMS_REQUIRED = yang dipakai server saat menolak → paling mutakhir; menimpa config.
+    if (fromError != null) _termsVersion = fromError;
     // Versi aktif tak terbaca (offline/config kosong) → tak ada yang bisa dikirim: pesan umum, bukan centang buntu.
     if (_termsVersion == null) return setState(() => _err = s.genericError);
-    setState(() => (_needTerms = true, _agree = false, _termsErr = false, _err = s.termsRequiredErr));
+    setState(() => (_needTerms = true, _agree = false, _agreedVersion = null, _termsErr = false, _err = s.termsRequiredErr));
   }
 
   @override
@@ -145,7 +147,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
     final app = App.read(context);
     final clientId = app.api.googleClientId;
     if (!_termsOk(app.s)) return;
-    final accept = termsToSend(_needTerms ? _termsVersion : null, _agree);
+    final accept = _needTerms && _agree ? _agreedVersion : null;
     if (provider == 'google' && clientId != null && clientId.isNotEmpty) {
       setState(() => (_socialBusy = provider, _err = null));
       final r = await GoogleNative.signIn(clientId);
@@ -255,7 +257,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
     if (!_termsOk(app.s)) return;
     setState(() => (_busy = true, _err = null));
     try {
-      await app.api.verifyOtp(_email.text, _code.text, acceptTermsVersion: termsToSend(_needTerms ? _termsVersion : null, _agree));
+      await app.api.verifyOtp(_email.text, _code.text, acceptTermsVersion: _needTerms && _agree ? _agreedVersion : null);
       await _afterLogin();
     } on MfaRequired catch (m) {
       _startMfa(m.token);
@@ -386,7 +388,12 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
             ),
             if (_needTerms) ...[
               const SizedBox(height: 8),
-              TermsCheckbox(value: _agree, error: _termsErr && !_agree, server: app.settings.server, onChanged: (v) => setState(() => (_agree = v, _termsErr = false, _err = null))),
+              TermsCheckbox(
+                value: _agree,
+                version: _termsVersion,
+                error: _termsErr && !_agree,
+                server: app.settings.server,
+                onChanged: (v) => setState(() => (_agree = v, _agreedVersion = v ? _termsVersion : null, _termsErr = false, _err = null))),
             ],
             const SizedBox(height: 16),
             PrimaryButton(label: s.sendCode, busy: _busy, onTap: emailOk ? _send : null),
@@ -424,7 +431,12 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
             ),
             if (_needTerms) ...[
               const SizedBox(height: 8),
-              TermsCheckbox(value: _agree, error: _termsErr && !_agree, server: app.settings.server, onChanged: (v) => setState(() => (_agree = v, _termsErr = false, _err = null))),
+              TermsCheckbox(
+                value: _agree,
+                version: _termsVersion,
+                error: _termsErr && !_agree,
+                server: app.settings.server,
+                onChanged: (v) => setState(() => (_agree = v, _agreedVersion = v ? _termsVersion : null, _termsErr = false, _err = null))),
             ],
             const SizedBox(height: 16),
             PrimaryButton(label: s.signIn, busy: _busy, onTap: _code.text.length == 6 ? _verify : null),

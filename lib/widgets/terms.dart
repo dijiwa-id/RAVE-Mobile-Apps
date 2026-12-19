@@ -8,10 +8,13 @@ import 'links.dart';
 /// Kotak centang persetujuan S&K + Kebijakan Privasi (tautan ke /ketentuan & /privasi di server RAVE).
 /// Area sentuh ≥ 44 px; teks tautan dapat diketuk terpisah.
 class TermsCheckbox extends StatefulWidget {
-  const TermsCheckbox({super.key, required this.value, required this.onChanged, required this.server, this.error = false});
+  const TermsCheckbox({super.key, required this.value, required this.onChanged, required this.server, this.version, this.error = false});
   final bool value, error;
   final ValueChanged<bool> onChanged;
   final String server;
+
+  /// Versi S&K yang ditampilkan di label ("… versi X").
+  final String? version;
   @override
   State<TermsCheckbox> createState() => _TermsCheckboxState();
 }
@@ -39,7 +42,7 @@ class _TermsCheckboxState extends State<TermsCheckbox> {
         Semantics(
           container: true,
           checked: widget.value,
-          label: '${s.termsAgreePre}${s.terms}${s.termsAnd}${s.privacyPolicy}',
+          label: '${s.termsAgreePre}${s.terms}${s.termsAnd}${s.privacyPolicy}${widget.version == null ? '' : s.termsVersionSuffix(widget.version!)}',
           child: InkResponse(
             key: const ValueKey('terms-check'),
             onTap: () => widget.onChanged(!widget.value),
@@ -64,6 +67,7 @@ class _TermsCheckboxState extends State<TermsCheckbox> {
             TextSpan(text: s.terms, style: link, recognizer: _tos),
             TextSpan(text: s.termsAnd),
             TextSpan(text: s.privacyPolicy, style: link, recognizer: _pp),
+            if (widget.version != null) TextSpan(text: s.termsVersionSuffix(widget.version!)),
           ])),
         ),
       ]),

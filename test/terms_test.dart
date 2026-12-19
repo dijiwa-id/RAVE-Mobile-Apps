@@ -64,10 +64,11 @@ void main() {
       state: app,
       child: MaterialApp(
         theme: Rave.dark,
-        home: Scaffold(body: StatefulBuilder(builder: (c, set) => TermsCheckbox(value: v, server: 'https://x.test', onChanged: (x) => set(() => v = x)))),
+        home: Scaffold(body: StatefulBuilder(builder: (c, set) => TermsCheckbox(value: v, version: '2026-12', server: 'https://x.test', onChanged: (x) => set(() => v = x)))),
       ),
     ));
     expect(find.textContaining('Ketentuan Layanan'), findsOneWidget);
+    expect(find.textContaining('versi 2026-12', findRichText: true), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('terms-check')));
     await t.pump();
     expect(v, isTrue);
