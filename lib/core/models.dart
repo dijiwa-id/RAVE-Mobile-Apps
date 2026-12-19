@@ -28,6 +28,10 @@ class Me {
   /// Verifikasi 2 langkah (aplikasi authenticator) aktif.
   final bool totpEnabled;
 
+  /// S&K: versi aktif di server, versi yang sudah disetujui akun, dan apakah perlu setuju ulang (server lama: kosong/false).
+  final String? termsVersion, termsAcceptedVersion;
+  final bool termsReacceptRequired;
+
   const Me({
     required this.id,
     required this.email,
@@ -49,6 +53,9 @@ class Me {
     this.verifiedAt,
     this.verificationStatus = 'NONE',
     this.totpEnabled = false,
+    this.termsVersion,
+    this.termsAcceptedVersion,
+    this.termsReacceptRequired = false,
   });
 
   /// Toleran terhadap profil tersimpan versi lama (kolom baru tidak ada → bawaan).
@@ -76,6 +83,9 @@ class Me {
       verifiedAt: j['verified_at'] as String?,
       verificationStatus: status is String && status.isNotEmpty ? status : (verified ? 'VERIFIED' : 'NONE'),
       totpEnabled: j['totp_enabled'] == true || j['mfa_enabled'] == true,
+      termsVersion: j['terms_version'] as String?,
+      termsAcceptedVersion: j['terms_accepted_version'] as String?,
+      termsReacceptRequired: j['terms_reaccept_required'] == true,
     );
   }
   Json toJson() => {
@@ -99,6 +109,9 @@ class Me {
         'verified_at': verifiedAt,
         'verification_status': verificationStatus,
         'totp_enabled': totpEnabled,
+        'terms_version': termsVersion,
+        'terms_accepted_version': termsAcceptedVersion,
+        'terms_reaccept_required': termsReacceptRequired,
       };
 
   Me withTheme(String? t) => Me.fromJson({...toJson(), 'theme': t});

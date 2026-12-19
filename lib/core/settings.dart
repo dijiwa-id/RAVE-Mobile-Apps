@@ -69,6 +69,10 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Versi S&K yang pemberitahuannya sudah dilihat di perangkat ini (bukan persetujuan; tidak dikirim ke server).
+  String? get termsNoticeSeen => _p.getString('rave.terms_notice_seen');
+  Future<void> setTermsNoticeSeen(String v) => _p.setString('rave.terms_notice_seen', v);
+
   Future<void> setOnboarded() async {
     await _p.setBool('onboarded', true);
   }

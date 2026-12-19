@@ -8,6 +8,7 @@ import '../core/api.dart';
 import '../core/app_state.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
+import '../core/terms.dart';
 import '../core/theme.dart';
 import 'feedback.dart';
 import 'motion.dart';
@@ -16,6 +17,7 @@ import 'motion.dart';
 /// selain itu (5xx, galat Dart mentah seperti FormatException/TimeoutException) → pesan generik + ajakan coba lagi.
 String friendlyError(S s, Object e) {
   if (e is OfflineError) return s.offline;
+  if (e is ApiError && isTermsCode(e.code)) return s.termsNotAccepted;
   if (e is ApiError && e.status >= 400 && e.status < 500 && e.message.trim().isNotEmpty && !e.message.startsWith('HTTP ')) return e.message;
   return s.genericError;
 }

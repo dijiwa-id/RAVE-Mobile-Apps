@@ -550,4 +550,13 @@ class S {
   String get profileSaved => _('Profil disimpan', 'Profile saved');
   String get dangerNote => _('Tindakan di sini permanen.', 'Actions here are permanent.');
   String get signInForSetting => _('Masuk dulu buat ubah ini.', 'Sign in to change this.');
+
+  // S&K wajib setuju (#115)
+  String get termsAgreePre => _('Saya setuju dengan ', 'I agree to the ');
+  String termsVersionSuffix(String v) => _(' (versi $v)', ' (version $v)');
+  String get termsAnd => _(' dan ', ' and ');
+  String get termsAgreeNeeded => _('Centang persetujuan Ketentuan Layanan & Kebijakan Privasi dulu ya.', 'Please tick the Terms of Service and Privacy Policy box first.');
+  String get termsRequiredErr => _('Pendaftaran butuh persetujuan Ketentuan Layanan & Kebijakan Privasi. Centang dulu, lalu coba lagi.', 'Signing up needs your agreement to the Terms of Service and Privacy Policy. Tick the box and try again.');
+  String get termsNotAccepted => _('Aksi ini belum bisa diproses karena persetujuan Ketentuan Layanan. Coba lagi sebentar lagi atau hubungi dukungan RAVE.', 'This action can’t be processed because of the Terms of Service agreement. Try again shortly or contact RAVE support.');
+  String get termsUpdatedBody => _('Ketentuan Layanan RAVE diperbarui. Baca perubahannya kapan saja; kamu tetap bisa memakai RAVE seperti biasa.', 'RAVE’s Terms of Service were updated. Read what changed any time; you can keep using RAVE as usual.');
 }
