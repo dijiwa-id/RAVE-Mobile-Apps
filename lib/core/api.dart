@@ -215,7 +215,7 @@ class Api extends ChangeNotifier {
   Future<void> verifyOtp(String email, String code, {String? acceptTermsVersion}) async {
     final r = await request<Json>('/v1/auth/token',
         method: 'POST',
-        body: {'grant_type': 'otp', 'destination': email.trim(), 'code': code.trim(), 'accept_terms_version': ?acceptTermsVersion},
+        body: {'grant_type': 'otp', 'destination': email.trim(), 'code': code.trim(), 'client': 'mobile', 'accept_terms_version': ?acceptTermsVersion},
         auth: false);
     final mfa = MfaRequired.from(r);
     if (mfa != null) throw mfa;
