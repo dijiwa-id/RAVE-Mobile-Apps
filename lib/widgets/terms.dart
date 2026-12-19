@@ -75,14 +75,14 @@ bool _noticeShown = false;
 
 /// Pemberitahuan ringan (bukan pemblokiran) bila versi S&K berubah sejak akun ini terakhir setuju
 /// (`terms_reaccept_required`): satu kali per sesi aplikasi, bisa ditutup, ada tautan ke /ketentuan.
-/// Setelah ditutup/dibaca, versi aktif ditandai diterima lewat `POST /v1/me/terms/accept` (galat diabaikan).
+/// Ditutup → versi dicatat lokal (`rave.terms_notice_seen`); tampil lagi hanya bila versi aktif berbeda. Tanpa panggilan server.
 void showTermsNotice(BuildContext context) {
   final app = App.read(context);
   final u = app.api.user;
   if (_noticeShown || !app.api.authed || u == null || !u.termsReacceptRequired) return;
   final version = u.termsVersion;
   final messenger = ScaffoldMessenger.maybeOf(context);
-  if (version == null || version.isEmpty || messenger == null) return;
+  if (version == null || version.isEmpty || messenger == null || app.settings.termsNoticeSeen == version) return;
   _noticeShown = true;
   final s = app.s;
   messenger
@@ -95,8 +95,7 @@ void showTermsNotice(BuildContext context) {
       .closed
       .then((reason) async {
     if (reason == SnackBarClosedReason.remove || reason == SnackBarClosedReason.hide) return;
-    try {
-      await app.api.acceptTerms(version);
-    } catch (_) {}
+    // Hanya tanda "sudah dilihat" di perangkat — BUKAN persetujuan, tidak memanggil /v1/me/terms/accept.
+    await app.settings.setTermsNoticeSeen(version);
   });
 }

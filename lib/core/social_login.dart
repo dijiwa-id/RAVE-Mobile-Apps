@@ -32,13 +32,14 @@ class SocialLaunch {
 enum SocialPollState { pending, done, error, expired }
 
 class SocialPollResult {
-  const SocialPollResult(this.state, {this.tokens, this.message, this.code});
+  const SocialPollResult(this.state, {this.tokens, this.message, this.code, this.termsVersion});
   final SocialPollState state;
   final Json? tokens;
   final String? message;
 
   /// Kode galat mesin dari server (mis. `TERMS_REQUIRED`).
   final String? code;
+  final String? termsVersion;
 }
 
 /// Petakan respons HTTP polling → status (428 menunggu, 200 token, 400 gagal, 410/lainnya kedaluwarsa).
@@ -47,7 +48,7 @@ SocialPollResult socialPollFromResponse(int status, Object? body) {
   // Selesai: token sesi, atau tantangan 2FA (`mfa_required`) yang dilanjutkan di layar Masuk.
   if (status == 200 && (j['access_token'] is String || j['mfa_required'] == true)) return SocialPollResult(SocialPollState.done, tokens: j);
   if (status == 428) return const SocialPollResult(SocialPollState.pending);
-  if (status == 400 || status == 403) return SocialPollResult(SocialPollState.error, message: (j['detail'] ?? j['title'])?.toString(), code: j['code'] as String?);
+  if (status == 400 || status == 403) return SocialPollResult(SocialPollState.error, message: (j['detail'] ?? j['title'])?.toString(), code: j['code'] as String?, termsVersion: j['terms_version'] as String?);
   return SocialPollResult(SocialPollState.expired, message: j['detail']?.toString());
 }
 
@@ -66,7 +67,7 @@ class SocialLoginFlow extends ChangeNotifier {
 
   SocialPollState state = SocialPollState.pending;
   String? message;
-  String? errorCode;
+  String? errorCode, errorTermsVersion;
   Timer? _timer;
   bool _inFlight = false, _closed = false;
 
@@ -110,6 +111,7 @@ class SocialLoginFlow extends ChangeNotifier {
         case SocialPollState.error:
         case SocialPollState.expired:
           errorCode = r.code;
+          errorTermsVersion = r.termsVersion;
           return _finish(r.state, r.message);
       }
     } catch (_) {

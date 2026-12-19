@@ -22,6 +22,9 @@ class ApiError implements Exception {
 
   /// Kode galat mesin (`code` pada problem), mis. `TERMS_NOT_ACCEPTED`.
   String? get code => problem['code'] is String ? problem['code'] as String : null;
+
+  /// Versi S&K aktif yang dibawa galat `TERMS_REQUIRED`.
+  String? get termsVersion => problem['terms_version'] is String && (problem['terms_version'] as String).isNotEmpty ? problem['terms_version'] as String : null;
 }
 
 /// Faktor pertama sukses (OTP / login sosial) tetapi akun memakai verifikasi 2 langkah → selesaikan dengan [Api.verifyMfa].
@@ -191,12 +194,6 @@ class Api extends ChangeNotifier {
     try {
       await setUser(Me.fromJson(await get('/v1/me')));
     } catch (_) {}
-  }
-
-  /// Setuju ulang S&K versi [version] (`POST /v1/me/terms/accept`), lalu muat ulang profil.
-  Future<void> acceptTerms(String version) async {
-    await request<dynamic>('/v1/me/terms/accept', method: 'POST', body: {'version': version});
-    await setUser(Me.fromJson(await get('/v1/me')));
   }
 
   /// Unggah gambar (dua langkah, sama dengan web `uploadFile`): daftarkan di `/v1/studio/uploads`, lalu PUT biner.

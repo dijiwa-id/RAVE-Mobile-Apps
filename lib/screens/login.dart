@@ -98,9 +98,11 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
   }
 
   /// Server menolak karena S&K (TERMS_REQUIRED) — mis. versi baru terbit saat layar terbuka: muat ulang versi & minta centang.
-  Future<void> _onTermsRequired(S s) async {
+  Future<void> _onTermsRequired(S s, [String? fromError]) async {
     await _loadTerms();
     if (!mounted) return;
+    // Config belum terbaca → pakai versi aktif yang dibawa galat TERMS_REQUIRED.
+    if (_termsVersion == null && fromError != null) _termsVersion = fromError;
     // Versi aktif tak terbaca (offline/config kosong) → tak ada yang bisa dikirim: pesan umum, bukan centang buntu.
     if (_termsVersion == null) return setState(() => _err = s.genericError);
     setState(() => (_needTerms = true, _agree = false, _termsErr = false, _err = s.termsRequiredErr));
@@ -157,7 +159,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
             _startMfa(m.token);
           } on ApiError catch (e) {
             if (e.code == 'TERMS_REQUIRED') {
-              await _onTermsRequired(app.s);
+              await _onTermsRequired(app.s, e.termsVersion);
             } else if (mounted) {
               setState(() => _err = friendlyError(app.s, e));
             }
@@ -223,7 +225,8 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
       } else if (done == true) {
         await _afterLogin();
       } else if (mounted && flow.state == SocialPollState.error && isTermsCode(flow.errorCode)) {
-        await _onTermsRequired(s);
+        // Baris peluncuran sudah dihapus server: setelah dicentang, ketukan penyedia berikutnya memulai ulang /oauth/:p/app.
+        await _onTermsRequired(s, flow.errorTermsVersion);
       } else if (mounted && (flow.state == SocialPollState.error || flow.state == SocialPollState.expired)) {
         setState(() => _err = flow.message ?? (flow.state == SocialPollState.expired ? s.socialExpired : s.genericError));
       }
@@ -258,7 +261,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
       _startMfa(m.token);
     } on ApiError catch (e) {
       if (e.code == 'TERMS_REQUIRED') {
-        await _onTermsRequired(app.s);
+        await _onTermsRequired(app.s, e.termsVersion);
       } else if (mounted) {
         setState(() => _err = friendlyError(app.s, e));
       }

@@ -37,11 +37,14 @@ void main() {
     expect(isTermsCode(null), isFalse);
     expect(ApiError(403, 'x', const {'code': 'TERMS_NOT_ACCEPTED'}).code, 'TERMS_NOT_ACCEPTED');
     expect(ApiError(400, 'x').code, isNull);
+    expect(ApiError(400, 'x', const {'code': 'TERMS_REQUIRED', 'terms_version': 'v9'}).termsVersion, 'v9');
+    expect(ApiError(400, 'x').termsVersion, isNull);
   });
 
   test('polling: 400 TERMS_REQUIRED membawa kode', () {
     final r = socialPollFromResponse(400, {'detail': 'Setujui S&K.', 'code': 'TERMS_REQUIRED'});
     expect((r.state, r.code), (SocialPollState.error, 'TERMS_REQUIRED'));
+    expect(socialPollFromResponse(400, {'code': 'TERMS_REQUIRED', 'terms_version': 'v9'}).termsVersion, 'v9');
   });
 
   test('Me: kolom S&K dibaca; server lama = bawaan', () {
