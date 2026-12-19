@@ -6,9 +6,12 @@ import '../core/app_state.dart';
 import '../core/google_native.dart';
 import '../core/i18n.dart';
 import '../core/social_login.dart';
+import '../core/terms.dart';
 import '../core/theme.dart';
 import '../widgets/brand_marks.dart';
 import '../widgets/common.dart';
+import '../widgets/terms.dart';
+import 'browse.dart' show platformSettings;
 
 /// Buka layar Masuk/Daftar (aplikasi tetap bisa dipakai sebagai tamu). Mengembalikan true bila berhasil masuk.
 /// [signUp]: buka dalam mode Daftar (judul berbeda; alurnya sama — OTP membuat akun baru otomatis).
@@ -64,6 +67,10 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
   List<String> _providers = const [];
   String? _socialBusy;
   SocialLoginFlow? _flow;
+  /// Centang S&K hanya untuk pendaftaran baru: muncul setelah server membalas TERMS_REQUIRED ([_needTerms]), lalu kirim ulang
+  /// dengan `accept_terms_version` = [_termsVersion] (setting publik `legal.terms_version`).
+  String? _termsVersion;
+  bool _agree = false, _termsErr = false, _needTerms = false;
 
   @override
   void initState() {
@@ -76,6 +83,27 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
         if (mounted) setState(() => _providers = list);
       } catch (_) {}
     });
+  }
+
+  Future<void> _loadTerms() async {
+    final v = activeTermsVersion(await platformSettings(App.read(context)));
+    if (mounted) setState(() => _termsVersion = v);
+  }
+
+  /// Gerbang S&K sebelum OTP/sosial: kotak belum dicentang → tandai & beri pesan, jangan kirim apa pun.
+  bool _termsOk(S s) {
+    if (termsAllowSignIn(_needTerms ? _termsVersion : null, _agree)) return true;
+    setState(() => (_termsErr = true, _err = s.termsAgreeNeeded));
+    return false;
+  }
+
+  /// Server menolak karena S&K (TERMS_REQUIRED) — mis. versi baru terbit saat layar terbuka: muat ulang versi & minta centang.
+  Future<void> _onTermsRequired(S s) async {
+    await _loadTerms();
+    if (!mounted) return;
+    // Versi aktif tak terbaca (offline/config kosong) → tak ada yang bisa dikirim: pesan umum, bukan centang buntu.
+    if (_termsVersion == null) return setState(() => _err = s.genericError);
+    setState(() => (_needTerms = true, _agree = false, _termsErr = false, _err = s.termsRequiredErr));
   }
 
   @override
@@ -114,6 +142,8 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
   Future<void> _social(String provider) async {
     final app = App.read(context);
     final clientId = app.api.googleClientId;
+    if (!_termsOk(app.s)) return;
+    final accept = termsToSend(_needTerms ? _termsVersion : null, _agree);
     if (provider == 'google' && clientId != null && clientId.isNotEmpty) {
       setState(() => (_socialBusy = provider, _err = null));
       final r = await GoogleNative.signIn(clientId);
@@ -121,10 +151,16 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
       switch (r) {
         case GoogleNativeToken(:final idToken):
           try {
-            await app.api.googleNative(idToken);
+            await app.api.googleNative(idToken, acceptTermsVersion: accept);
             await _afterLogin();
           } on MfaRequired catch (m) {
             _startMfa(m.token);
+          } on ApiError catch (e) {
+            if (e.code == 'TERMS_REQUIRED') {
+              await _onTermsRequired(app.s);
+            } else if (mounted) {
+              setState(() => _err = friendlyError(app.s, e));
+            }
           } catch (e) {
             if (mounted) setState(() => _err = friendlyError(app.s, e));
           } finally {
@@ -138,7 +174,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
           debugPrint('[RAVE] Google native tidak tersedia ($reason) → alur browser dalam aplikasi');
       }
     }
-    await _socialBrowser(provider);
+    await _socialBrowser(provider, accept);
   }
 
   /// Buka halaman masuk provider di tab browser DALAM aplikasi (Custom Tab) — cadangan bila tab tidak didukung: browser.
@@ -149,12 +185,12 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
     return launchUrl(url, mode: LaunchMode.externalApplication);
   }
 
-  Future<void> _socialBrowser(String provider) async {
+  Future<void> _socialBrowser(String provider, String? accept) async {
     final app = App.read(context);
     final s = app.s;
     setState(() => (_socialBusy = provider, _err = null));
     try {
-      final launch = await app.api.startSocial(provider);
+      final launch = await app.api.startSocial(provider, acceptTermsVersion: accept);
       final url = app.api.socialStartUrl(launch);
       if (!await _openAuth(url)) throw const _BrowserFail();
       String? challenge;
@@ -186,6 +222,8 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
         _startMfa(challenge!);
       } else if (done == true) {
         await _afterLogin();
+      } else if (mounted && flow.state == SocialPollState.error && isTermsCode(flow.errorCode)) {
+        await _onTermsRequired(s);
       } else if (mounted && (flow.state == SocialPollState.error || flow.state == SocialPollState.expired)) {
         setState(() => _err = flow.message ?? (flow.state == SocialPollState.expired ? s.socialExpired : s.genericError));
       }
@@ -211,12 +249,19 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
 
   Future<void> _verify() async {
     final app = App.read(context);
+    if (!_termsOk(app.s)) return;
     setState(() => (_busy = true, _err = null));
     try {
-      await app.api.verifyOtp(_email.text, _code.text);
+      await app.api.verifyOtp(_email.text, _code.text, acceptTermsVersion: termsToSend(_needTerms ? _termsVersion : null, _agree));
       await _afterLogin();
     } on MfaRequired catch (m) {
       _startMfa(m.token);
+    } on ApiError catch (e) {
+      if (e.code == 'TERMS_REQUIRED') {
+        await _onTermsRequired(app.s);
+      } else if (mounted) {
+        setState(() => _err = friendlyError(app.s, e));
+      }
     } catch (e) {
       if (mounted) setState(() => _err = friendlyError(app.s, e));
     } finally {
@@ -336,6 +381,10 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
               style: Rave.body(size: 16),
               decoration: InputDecoration(hintText: s.emailHint),
             ),
+            if (_needTerms) ...[
+              const SizedBox(height: 8),
+              TermsCheckbox(value: _agree, error: _termsErr && !_agree, server: app.settings.server, onChanged: (v) => setState(() => (_agree = v, _termsErr = false, _err = null))),
+            ],
             const SizedBox(height: 16),
             PrimaryButton(label: s.sendCode, busy: _busy, onTap: emailOk ? _send : null),
             if (_providers.isNotEmpty) ...[
@@ -365,11 +414,15 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
               textAlign: TextAlign.center,
               onChanged: (v) {
                 setState(() {});
-                if (v.length == 6) _verify();
+                if (v.length == 6 && !_needTerms) _verify();
               },
               style: const TextStyle(fontFamily: Rave.mono, fontSize: 26, letterSpacing: 12),
               decoration: const InputDecoration(counterText: ''),
             ),
+            if (_needTerms) ...[
+              const SizedBox(height: 8),
+              TermsCheckbox(value: _agree, error: _termsErr && !_agree, server: app.settings.server, onChanged: (v) => setState(() => (_agree = v, _termsErr = false, _err = null))),
+            ],
             const SizedBox(height: 16),
             PrimaryButton(label: s.signIn, busy: _busy, onTap: _code.text.length == 6 ? _verify : null),
             const SizedBox(height: 10),

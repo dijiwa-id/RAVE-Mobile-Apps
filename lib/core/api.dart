@@ -19,6 +19,9 @@ class ApiError implements Exception {
   ApiError(this.status, this.message, [this.problem = const {}]);
   @override
   String toString() => message;
+
+  /// Kode galat mesin (`code` pada problem), mis. `TERMS_NOT_ACCEPTED`.
+  String? get code => problem['code'] is String ? problem['code'] as String : null;
 }
 
 /// Faktor pertama sukses (OTP / login sosial) tetapi akun memakai verifikasi 2 langkah → selesaikan dengan [Api.verifyMfa].
@@ -190,6 +193,12 @@ class Api extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Setuju ulang S&K versi [version] (`POST /v1/me/terms/accept`), lalu muat ulang profil.
+  Future<void> acceptTerms(String version) async {
+    await request<dynamic>('/v1/me/terms/accept', method: 'POST', body: {'version': version});
+    await setUser(Me.fromJson(await get('/v1/me')));
+  }
+
   /// Unggah gambar (dua langkah, sama dengan web `uploadFile`): daftarkan di `/v1/studio/uploads`, lalu PUT biner.
   /// Mengembalikan URL publik (relatif `/v1/catalog/media/…`) + peringatan validasi server (mis. bukan persegi).
   Future<({String url, List<String> warnings})> uploadImage(List<int> data, {required String filename, required String contentType, String purpose = 'avatar'}) async {
@@ -206,8 +215,11 @@ class Api extends ChangeNotifier {
     return r['dev_code'] as String?;
   }
 
-  Future<void> verifyOtp(String email, String code) async {
-    final r = await request<Json>('/v1/auth/token', method: 'POST', body: {'grant_type': 'otp', 'destination': email.trim(), 'code': code.trim()}, auth: false);
+  Future<void> verifyOtp(String email, String code, {String? acceptTermsVersion}) async {
+    final r = await request<Json>('/v1/auth/token',
+        method: 'POST',
+        body: {'grant_type': 'otp', 'destination': email.trim(), 'code': code.trim(), 'accept_terms_version': ?acceptTermsVersion},
+        auth: false);
     final mfa = MfaRequired.from(r);
     if (mfa != null) throw mfa;
     await _save(r);
@@ -228,8 +240,9 @@ class Api extends ChangeNotifier {
   String? googleClientId;
 
   /// Login Google native: ID token dari lembar akun sistem → sesi RAVE, atau [MfaRequired] bila akun memakai 2FA.
-  Future<void> googleNative(String idToken) async {
-    final r = await request<Json>('/v1/auth/oauth/google/native', method: 'POST', body: {'id_token': idToken, 'client': 'mobile'}, auth: false);
+  Future<void> googleNative(String idToken, {String? acceptTermsVersion}) async {
+    final r = await request<Json>('/v1/auth/oauth/google/native',
+        method: 'POST', body: {'id_token': idToken, 'client': 'mobile', 'accept_terms_version': ?acceptTermsVersion}, auth: false);
     final mfa = MfaRequired.from(r);
     if (mfa != null) throw mfa;
     await _save(r);
@@ -242,8 +255,9 @@ class Api extends ChangeNotifier {
     return [for (final p in const ['google', 'apple', 'facebook', 'dev']) if (list.contains(p)) p];
   }
 
-  Future<SocialLaunch> startSocial(String provider) async {
-    final r = await request<Json>('/v1/auth/oauth/$provider/app', method: 'POST', body: {'client': 'mobile'}, auth: false);
+  Future<SocialLaunch> startSocial(String provider, {String? acceptTermsVersion}) async {
+    final r = await request<Json>('/v1/auth/oauth/$provider/app',
+        method: 'POST', body: {'client': 'mobile', 'accept_terms_version': ?acceptTermsVersion}, auth: false);
     return SocialLaunch.fromJson(provider, r);
   }
 

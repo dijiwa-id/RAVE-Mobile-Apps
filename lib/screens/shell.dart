@@ -14,6 +14,7 @@ import 'home.dart';
 import 'library.dart';
 import 'premium.dart';
 import '../widgets/playlist_actions.dart';
+import '../widgets/terms.dart';
 import 'routes.dart';
 import 'search.dart';
 import 'browse.dart';
@@ -56,16 +57,22 @@ class _ShellState extends State<Shell> {
       onPause: () => App.read(context).player.onBackground(),
       onDetach: () => App.read(context).player.onBackground(),
       // Kembali dari browser (mis. verifikasi akun di web) → status/badge Verified terbaru.
-      onResume: () => unawaited(App.read(context).api.refreshMe()),
+      onResume: () => unawaited(_refreshProfile()),
     );
     final app = App.read(context);
     // Kebijakan tema platform terbaru (default & boleh-pilih).
     unawaited(refreshAppearance(app));
     // Profil terbaru (status Premium, tema akun, dsb.).
-    unawaited(app.api.refreshMe());
+    unawaited(_refreshProfile());
     _msgs = app.player.messages.listen((m) {
       if (mounted) toast(context, m);
     });
+  }
+
+  /// Profil terbaru; versi S&K berubah → pemberitahuan ringan sekali (tidak memblokir).
+  Future<void> _refreshProfile() async {
+    await App.read(context).api.refreshMe();
+    if (mounted) showTermsNotice(context);
   }
 
   @override
