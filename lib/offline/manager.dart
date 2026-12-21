@@ -105,6 +105,10 @@ class OfflineManager extends ChangeNotifier {
   List<DownloadRecord> _all = [];
   Map<String, dynamic> _meta = {};
   bool ready = false;
+  final _readyDone = Completer<void>();
+
+  /// Selesai saat [init] tuntas (sinkron yang terpicu lebih awal dari init menunggu, bukan hilang diam-diam).
+  Future<void> get whenReady => _readyDone.future;
   final active = <String, DownloadProgress>{};
 
   /// Unduhan milik akun yang sedang masuk (terbaru dulu).
@@ -152,12 +156,14 @@ class OfflineManager extends ChangeNotifier {
     await st.sweep(_all);
     await _persist();
     ready = true;
+    if (!_readyDone.isCompleted) _readyDone.complete();
     notifyListeners();
   }
 
   /// Dipanggil saat masuk/ganti akun (tanpa restart): buang unduhan akun lain. Kunci & id perangkat akun lain TIDAK disentuh.
   Future<void> syncAccount() async {
-    if (!ready || backend.userId == _syncedUser) return;
+    await whenReady;
+    if (backend.userId == _syncedUser) return;
     final st = await _st();
     await _dropForeign(st);
     await st.sweep(_all);
@@ -529,7 +535,8 @@ class OfflineManager extends ChangeNotifier {
 
   /// Recheck lalu unggah laporan; aman dipanggil berulang (tiap bagian punya kunci & jeda sendiri). Tak pernah melempar.
   Future<void> syncOnline() async {
-    if (!ready || backend.userId == null) return;
+    await whenReady;
+    if (backend.userId == null) return;
     try {
       await recheckLicenses();
     } catch (_) {}
@@ -571,15 +578,18 @@ class OfflineManager extends ChangeNotifier {
             rejected += batch.length;
             continue;
           }
+          debugPrint('offline-plays: ${e.status} ${e.code} ${e.message}');
           final ra = e.problem['retry_after_s'];
           _uploadFails++;
           _uploadNotBefore = clock.now.add(e.status == 429 && ra is num ? Duration(seconds: ra.toInt().clamp(1, 900)) : _backoff(_uploadFails));
           break; // 401/403/404/429/5xx: bukan final, simpan & coba lagi nanti
         } on OfflineError {
+          debugPrint('offline-plays: server tak terjangkau');
           _uploadFails++;
           _uploadNotBefore = clock.now.add(_backoff(_uploadFails));
           break;
         }
+        debugPrint('offline-plays: terkirim ${batch.length}, jawaban ${(res['results'] as List?)?.length}');
         final sentSeqs = {for (final p in batch) p['seq'] as int};
         final done = <int>{};
         for (final r in (res['results'] as List? ?? const [])) {

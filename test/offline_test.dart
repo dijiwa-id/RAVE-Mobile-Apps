@@ -561,6 +561,18 @@ void main() {
       expect(be.uploads, isEmpty);
     });
 
+    test('syncOnline yang terpicu sebelum init selesai menunggu (tidak hilang diam-diam)', () async {
+      final be = ScriptBackend();
+      final m = await withPlays(be, 1);
+      final late = OfflineManager(be, dir: () async => tmp, kv: seededKv(), autoUpload: false);
+      final f = late.syncOnline(); // sebelum init
+      be.uploads.clear();
+      await late.init();
+      await f;
+      expect(be.uploads.single['plays'], hasLength(1));
+      expect(await m.pendingPlays(), isNotNull);
+    });
+
     test('recheck: tidak jatuh tempo → tak ada permintaan; renewed diverifikasi & disimpan; unchanged dibiarkan', () async {
       final be = ScriptBackend();
       final m = await manager(tmp, be);

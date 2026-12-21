@@ -98,7 +98,13 @@ class Api extends ChangeNotifier {
   Future<void> clear() async {
     _access = _refresh = null;
     user = null;
-    await _store.deleteAll();
+    // Hanya kunci sesi. JANGAN deleteAll: penyimpanan rahasia yang sama memuat kunci/id perangkat & kunci publik unduhan offline
+    // (ADR-0004); menghapusnya saat keluar akun / ganti server membuat semua unduhan tak bisa diputar lagi.
+    for (final k in const ['access', 'refresh', 'user']) {
+      try {
+        await _store.delete(key: k);
+      } catch (_) {}
+    }
     notifyListeners();
   }
 
