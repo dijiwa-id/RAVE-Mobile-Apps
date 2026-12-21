@@ -62,7 +62,7 @@ class _GettingStartedState extends State<GettingStarted> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 24, 16, 12),
-          child: Text(s.gsTitle.toUpperCase(), style: Rave.poster(28)),
+          child: FitTitle(s.gsTitle, size: 28, minSize: 20),
         ),
         SizedBox(
           height: gsHeight + 8,

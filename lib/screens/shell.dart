@@ -8,6 +8,9 @@ import '../core/app_state.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/connection.dart';
+import '../widgets/download_strip.dart';
+import '../widgets/downloads.dart';
+import 'downloads.dart';
 import '../widgets/mini_player.dart';
 import '../widgets/motion.dart';
 import 'home.dart';
@@ -53,6 +56,10 @@ class _ShellState extends State<Shell> {
   void initState() {
     super.initState();
     _shell = this;
+    openDownloads = () {
+      final ctx = _navs[tab].currentContext;
+      if (ctx != null) Navigator.of(ctx).push(MaterialPageRoute<void>(builder: (_) => const DownloadsScreen()));
+    };
     _life = AppLifecycleListener(
       onPause: () => App.read(context).player.onBackground(),
       onDetach: () => App.read(context).player.onBackground(),
@@ -77,7 +84,10 @@ class _ShellState extends State<Shell> {
 
   @override
   void dispose() {
-    if (_shell == this) _shell = null;
+    if (_shell == this) {
+      _shell = null;
+      openDownloads = null;
+    }
     _msgs?.cancel();
     _life.dispose();
     super.dispose();
@@ -138,6 +148,7 @@ class _ShellState extends State<Shell> {
         ),
         bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
           const ConnectionBanner(),
+          const DownloadStrip(),
           const MiniPlayer(),
           DecoratedBox(
             decoration: rc.isLight

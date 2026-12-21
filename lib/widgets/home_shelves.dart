@@ -116,7 +116,7 @@ class PicksShelf extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 28, 16, 12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text((name.isEmpty ? s.madeForGuest : s.madeFor(name)).toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: Rave.poster(28)),
+              FitTitle(name.isEmpty ? s.madeForGuest : s.madeFor(name), size: 28, minSize: 20),
             ]),
           ),
           SizedBox(

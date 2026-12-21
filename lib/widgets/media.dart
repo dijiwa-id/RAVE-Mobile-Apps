@@ -378,12 +378,13 @@ class TrackTile extends StatelessWidget {
                       const SizedBox(width: 6),
                     ],
                     if (liked) ...[Icon(Icons.favorite, size: 13, color: rc.accent), const SizedBox(width: 5)],
+                    if (OfflineGate.enabled) OfflineMark(trackId: t.id),
                     Flexible(child: Text(t.artist.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Rave.body(size: 13, color: rc.muted))),
                   ]),
                 ]),
               ),
               IconButton(
-                tooltip: app.s.like,
+                tooltip: app.s.moreActions,
                 onPressed: () => showTrackMenu(context, t),
                 icon: Icon(Icons.more_vert_rounded, color: rc.muted),
               ),
@@ -490,4 +491,33 @@ Future<void> playCollectionNow(BuildContext context, List<Playable> items, Strin
   final f = app.player.playQueue(items, 0, key);
   showToast(context, title, title: app.s.nowSpinning, image: image, kind: ToastKind.ok, duration: const Duration(milliseconds: 2600));
   await f;
+}
+
+/// Tanda kecil "tersimpan offline" di baris lagu (hanya bila unduhan ada; di balik OfflineGate oleh pemanggil).
+/// Mendengarkan OfflineManager sendiri agar progres unduhan tidak membangun ulang seluruh baris.
+class OfflineMark extends StatelessWidget {
+  const OfflineMark({super.key, required this.trackId});
+  final String trackId;
+  @override
+  Widget build(BuildContext context) {
+    final app = App.of(context);
+    return ListenableBuilder(
+      listenable: app.offline,
+      builder: (context, _) {
+        final saved = app.offline.has('track', trackId);
+        final busy = !saved && app.offline.active.containsKey('track:$trackId');
+        if (!saved && !busy) return const SizedBox.shrink();
+        final rc = context.rc;
+        return Padding(
+          padding: const EdgeInsets.only(right: 5),
+          child: Semantics(
+            label: saved ? app.s.dlSavedOffline : app.s.dlPhaseFile,
+            child: ExcludeSemantics(
+              child: busy ? SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2, color: rc.accent)) : Icon(Icons.download_done_rounded, size: 14, color: rc.accent),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }

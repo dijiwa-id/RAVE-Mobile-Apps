@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../core/app_state.dart';
 import '../core/settings.dart';
 import '../core/theme.dart';
+import '../offline/gate.dart';
+import 'downloads.dart';
 import 'common.dart';
 import 'feedback.dart';
 import 'motion.dart';
@@ -122,6 +124,14 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
             Expanded(
               child: Text(s.serverDown, style: Rave.body(size: 13, weight: FontWeight.w700)),
             ),
+            if (OfflineGate.enabled && _app.api.authed && _app.offline.records.isNotEmpty)
+              TextButton.icon(
+                key: const ValueKey('banner-downloads'),
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: Rave.mustard),
+                onPressed: () => openDownloads?.call(),
+                icon: const Icon(Icons.download_done_rounded, size: 18),
+                label: Text(s.dlBannerOpen),
+              ),
             if (_checking) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Rave.mustard)),
           ]),
           Padding(
@@ -239,7 +249,7 @@ Future<void> showServerSheet(BuildContext context) {
     builder: (sheet) => Padding(
       padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(sheet).bottom),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(s.server.toUpperCase(), style: Rave.poster(28)),
+        FitTitle(s.server, size: 28, minSize: 20),
         const SizedBox(height: 6),
         Text(s.serverHint, style: Rave.body(size: 13, color: sheet.rc.muted)),
         const SizedBox(height: 14),

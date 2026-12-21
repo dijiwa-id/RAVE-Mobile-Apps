@@ -126,7 +126,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final u = app.api.user;
         final cities = [...profileCities, if (_city != null && _city!.isNotEmpty && !profileCities.contains(_city)) _city!];
         return Scaffold(
-          appBar: AppBar(title: Text(s.editProfile.toUpperCase(), style: Rave.poster(26))),
+          appBar: AppBar(title: FitTitle(s.editProfile, size: 26, minSize: 18)),
           body: ListView(physics: raveVerticalPhysics, padding: const EdgeInsets.fromLTRB(16, 4, 16, 40), children: [
             SettingsSection(title: s.profileSection, icon: Icons.person_rounded, rows: [
               SettingsRow(

@@ -53,7 +53,7 @@ Future<String?> createPlaylist(BuildContext context, {String? addTrackId}) async
     builder: (d) => AlertDialog(
       backgroundColor: context.rc.sheet,
       shape: RoundedRectangleBorder(side: BorderSide(color: context.rc.isLight ? Rave.ink : Rave.line)),
-      title: Text(s.namePlaylist.toUpperCase(), style: Rave.poster(28)),
+      title: FitTitle(s.namePlaylist, size: 28, minSize: 20),
       content: TextField(
         controller: ctl,
         autofocus: true,
@@ -106,7 +106,7 @@ Future<void> addToPlaylist(BuildContext context, Track t) async {
         // Jangan bayangi `context` luar: setelah Navigator.pop(sheet) konteks lembar sudah unmounted, sedangkan
         // dialog "playlist baru" & toast memakai konteks pemanggil.
         builder: (_, list, _) => ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-          Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text(s.addToPlaylist.toUpperCase(), style: Rave.poster(26))),
+          Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: FitTitle(s.addToPlaylist, size: 26, minSize: 18)),
           ListTile(
             leading: Container(width: 48, height: 48, color: context.rc.isLight ? context.rc.hover : Rave.raised, child: Icon(Icons.add_rounded, color: context.rc.accent)),
             title: Text(s.newPlaylist, style: Rave.body(size: 15, weight: FontWeight.w700)),

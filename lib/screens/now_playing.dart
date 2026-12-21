@@ -8,6 +8,7 @@ import 'package:just_audio/just_audio.dart';
 import '../core/app_state.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
+import '../offline/gate.dart';
 import '../player/player.dart';
 import '../widgets/common.dart';
 import '../widgets/feedback.dart';
@@ -109,7 +110,8 @@ class NowPlayingScreen extends StatelessWidget {
                               ]),
                             ]),
                           ),
-                          DeckRound(semantic: s.queue, onTap: () => _sheet(context, const _QueueSheet()), icon: Icons.queue_music_rounded),
+                          // Antrean hanya lewat chip "Antrean" di bawah (satu titik masuk); spacer menjaga judul tetap di tengah.
+                          const SizedBox(width: DeckRound.diameter),
                         ]),
                       ),
                       // Sampul (+ piringan) selebar isi; di layar pendek mengecil mengikuti tinggi (tak pernah overflow).
@@ -139,7 +141,7 @@ class NowPlayingScreen extends StatelessWidget {
                         child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(c.title.toUpperCase(), key: const Key('np-title'), maxLines: 2, overflow: TextOverflow.ellipsis, style: Rave.poster(34)),
+                              FitTitle(c.title, key: const Key('np-title'), size: 34, minSize: 22, maxLines: 2),
                               const SizedBox(height: 4),
                               GestureDetector(
                                 onTap: c.artistKey == null
@@ -148,7 +150,18 @@ class NowPlayingScreen extends StatelessWidget {
                                         Navigator.pop(context);
                                         _openInTab(context, 'artist', c.artistKey!);
                                       },
-                                child: Text(c.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: Rave.body(size: 16, color: Rave.muted)),
+                                child: Row(children: [
+                                  Flexible(child: Text(c.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: Rave.body(size: 16, color: Rave.muted))),
+                                  if (OfflineGate.enabled && p.localPlayback) ...[
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      key: const Key('np-offline'),
+                                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                      decoration: BoxDecoration(border: Border.all(color: deck.accent)),
+                                      child: Text(s.dlOffline.toUpperCase(), style: Rave.label(size: 9, color: deck.accent)),
+                                    ),
+                                  ],
+                                ]),
                               ),
                             ]),
                           ),

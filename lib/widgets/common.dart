@@ -296,6 +296,56 @@ class Eyebrow extends StatelessWidget {
   Widget build(BuildContext context) => Text(text.toUpperCase(), style: Rave.label(size: size, color: color ?? context.rc.muted));
 }
 
+/// Judul poster SATU baris: mengecil bertahap dari [size] sampai [minSize] agar muat di lebar yang tersedia
+/// (memperhitungkan skala teks sistem), baru elipsis. Strategi seragam untuk judul layar/rak/hero (docs/ui-audit-2026-12-21.md).
+/// [trailing] (mis. lencana Verified) ikut dihitung dalam lebar.
+class FitTitle extends StatelessWidget {
+  const FitTitle(this.text, {super.key, this.size = 28, this.minSize = 20, this.color, this.trailing, this.trailingWidth = 0, this.upper = true, this.maxLines = 1, this.textAlign});
+  final String text;
+  final double size, minSize;
+  final Color? color;
+  final Widget? trailing;
+  final double trailingWidth;
+  final bool upper;
+
+  /// Hanya untuk judul KONTEN panjang di hero (nama playlist/rilis/artis/lagu): bila di [minSize] pun tak muat satu baris,
+  /// boleh turun sampai [maxLines] baris pada ukuran minimum. Judul layar/rak selalu 1.
+  final int maxLines;
+  final TextAlign? textAlign;
+
+  /// Ukuran terbesar (≤ [size], ≥ [minSize]) yang membuat [text] muat satu baris dalam [maxWidth]. Murni → bisa diuji.
+  static double fit(String text, double maxWidth, {required double size, required double minSize, required TextScaler scaler, Color? color}) {
+    var f = size;
+    while (f > minSize) {
+      final tp = TextPainter(text: TextSpan(text: text, style: Rave.poster(f, color: color)), textDirection: TextDirection.ltr, textScaler: scaler, maxLines: 1)..layout();
+      final w = tp.width;
+      tp.dispose();
+      if (w <= maxWidth) return f;
+      f -= 1;
+    }
+    return minSize;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = upper ? text.toUpperCase() : text;
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(builder: (context, c) {
+      final avail = (c.maxWidth.isFinite ? c.maxWidth : 10000.0) - trailingWidth;
+      final f = fit(t, avail, size: size, minSize: minSize, scaler: scaler, color: color);
+      var wrap = false;
+      if (maxLines > 1 && f <= minSize) {
+        final tp = TextPainter(text: TextSpan(text: t, style: Rave.poster(f, color: color)), textDirection: TextDirection.ltr, textScaler: scaler, maxLines: 1)..layout();
+        wrap = tp.width > avail;
+        tp.dispose();
+      }
+      final label = Text(t, maxLines: wrap ? maxLines : 1, softWrap: wrap, textAlign: textAlign, overflow: TextOverflow.ellipsis, style: Rave.poster(f, color: color));
+      if (trailing == null) return label;
+      return Row(children: [Flexible(child: label), trailing!]);
+    });
+  }
+}
+
 /// Judul rak/seksi bergaya poster.
 class SectionTitle extends StatelessWidget {
   const SectionTitle(this.text, {super.key, this.action});
@@ -304,7 +354,7 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 26, 16, 10),
-        child: Row(children: [Expanded(child: Text(text.toUpperCase(), style: Rave.poster(26))), ?action]),
+        child: Row(children: [Expanded(child: FitTitle(text, size: 26, minSize: 18)), ?action]),
       );
 }
 
@@ -412,7 +462,7 @@ class EmptyState extends StatelessWidget {
         child: Column(children: [
           const SizedBox(width: 64, height: 64, child: _Groove()),
           const SizedBox(height: 12),
-          Text(title.toUpperCase(), textAlign: TextAlign.center, style: Rave.poster(24)),
+          FitTitle(title, size: 24, minSize: 18, textAlign: TextAlign.center),
           if (body != null) ...[
             const SizedBox(height: 8),
             Text(body!, textAlign: TextAlign.center, style: Rave.body(color: context.rc.muted)),

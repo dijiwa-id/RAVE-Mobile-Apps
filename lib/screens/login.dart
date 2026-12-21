@@ -34,7 +34,7 @@ Future<bool> requireLogin(BuildContext context) async {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(s.guestTitle.toUpperCase(), style: Rave.poster(30)),
+          FitTitle(s.guestTitle, size: 30, minSize: 22),
           const SizedBox(height: 8),
           Text(s.guestBody, style: Rave.body(color: context.rc.muted)),
           const SizedBox(height: 20),
@@ -368,7 +368,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
             ),
           ),
           const SizedBox(height: 18),
-          Text((widget.signUp ? s.signUpTitle : s.authTitle).toUpperCase(), style: Rave.poster(44)),
+          FitTitle(widget.signUp ? s.signUpTitle : s.authTitle, size: 44, minSize: 28),
           const SizedBox(height: 8),
           Text(s.authBody, style: Rave.body(color: context.rc.muted)),
           const SizedBox(height: 28),
@@ -537,7 +537,7 @@ class _SocialWaitSheetState extends State<_SocialWaitSheet> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(s.socialWaitTitle(widget.label).toUpperCase(), style: Rave.poster(30)),
+          FitTitle(s.socialWaitTitle(widget.label), size: 30, minSize: 22),
           const SizedBox(height: 8),
           Text(s.socialWaitBody, style: Rave.body(color: rc.muted)),
           const SizedBox(height: 18),
