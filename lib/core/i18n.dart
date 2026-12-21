@@ -22,6 +22,18 @@ class S {
   String get noContentInCategory => _('Kategori ini masih kosong — coba intip yang lain.', 'Nothing here yet — try another category.');
   String get storiesTab => _('Cerita & Fiksi', 'Stories & Fiction');
 
+  // Feed (tab ke-4; menggantikan Premium)
+  String get feed => 'Feed';
+  String get feedAll => _('Semua', 'All');
+  String get feedEvents => 'Event';
+  String get feedNews => _('Berita', 'News');
+  String get feedEmpty => _('Belum ada aktivitas', 'No activity yet');
+  String get feedEmptyBody => _('Belum ada yang baru di kategori ini — coba kategori lain atau tarik untuk menyegarkan.', 'Nothing new in this category — try another one or pull to refresh.');
+  String get feedDegraded => _('Sebagian konten belum bisa dimuat. Tarik untuk menyegarkan.', 'Some content couldn’t load. Pull to refresh.');
+  String feedBy(String name) => _('oleh $name', 'by $name');
+  String feedWatching(int n) => _('$n menonton', '$n watching');
+  String get premiumWeb => _('Langganan & paket di web RAVE', 'Plans & subscription on RAVE web');
+
   // Live (sama dengan /app/live di web)
   String get live => 'Live';
   String get showAll => _('Lihat semua', 'Show all');

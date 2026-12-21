@@ -22,7 +22,6 @@ import 'browse.dart';
 import 'live.dart' show fmtDateTime;
 import 'login.dart';
 import 'profile.dart';
-import 'shell.dart';
 
 /// Pengaturan — tata letak daftar bergaya pengaturan sistem, tetap bernuansa RAVE:
 /// kartu profil → Akun & keamanan → Pemutaran → Tampilan → Notifikasi & privasi → Tentang → Keluar / Hapus akun.
@@ -92,10 +91,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  void _openPremium() {
-    Navigator.of(context).maybePop();
-    selectShellTab(3);
-  }
+  /// Premium dikelola di web RAVE (browser eksternal).
+  void _openPremium() => openUrl('${App.read(context).settings.server}/premium');
 
   void _push(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
@@ -185,6 +182,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
           keywords: '${s.twoStepStatus(u.totpEnabled)} keamanan security 2fa mfa totp authenticator verifikasi dua langkah two-step kode pemulihan recovery',
           onTap: () => openUrl('${app.settings.server}/app/settings#set-security'),
           status: _StatusPill(on: u.totpEnabled, onLabel: s.statusOn, offLabel: s.statusOff),
+          external: true,
+        ),
+        SettingsRow(
+          key: const ValueKey('premium-row'),
+          icon: Icons.workspace_premium_rounded,
+          iconColor: Rave.mustard,
+          label: 'RAVE Premium',
+          desc: s.premiumWeb,
+          keywords: 'premium langganan subscription paket plan harga price',
+          onTap: () => openUrl('${app.settings.server}/premium'),
           external: true,
         ),
         SettingsRow(
