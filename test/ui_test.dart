@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,6 +15,7 @@ import 'package:rave_mobile/screens/settings.dart';
 import 'package:rave_mobile/widgets/common.dart';
 import 'package:rave_mobile/widgets/cover_color.dart';
 import 'package:rave_mobile/widgets/feedback.dart';
+import 'package:rave_mobile/widgets/cassette.dart';
 import 'package:rave_mobile/widgets/motion.dart';
 
 Widget _wrap(Widget child) => MaterialApp(home: Scaffold(body: child));
@@ -359,6 +361,42 @@ void main() {
             ),
           ),
         );
+
+    ValueListenable<double> reelTurns(WidgetTester t) {
+      final cp = t.widget<CustomPaint>(find.descendant(of: find.byKey(const Key('refresh-cassette')), matching: find.byWidgetPredicate((w) => w is CustomPaint && w.painter is CassetteReelsPainter)));
+      return (cp.painter! as CassetteReelsPainter).turns;
+    }
+
+    for (final reduce in [false, true]) {
+      testWidgets('ikon tarik-segarkan = kaset RAVE (badan+gulungan+kaca); gulungan ${reduce ? 'diam saat kurangi gerakan' : 'berputar saat menyegarkan'}', (t) async {
+        final done = Completer<void>();
+        await t.pumpWidget(page(() => done.future, reduce: reduce));
+        final g = await t.startGesture(t.getCenter(find.text('baris 2')));
+        for (var i = 0; i < 12; i++) {
+          await g.moveBy(const Offset(0, 30));
+          await t.pump(const Duration(milliseconds: 16));
+        }
+        final cassette = find.byKey(const Key('refresh-cassette'));
+        expect(find.descendant(of: cassette, matching: find.byWidgetPredicate((w) => w is CustomPaint && w.painter is CassetteBodyPainter)), findsOneWidget);
+        expect(find.descendant(of: cassette, matching: find.byWidgetPredicate((w) => w is CustomPaint && w.painter is CassetteGlassPainter)), findsOneWidget);
+        final size = t.getSize(cassette);
+        expect(size.width, inInclusiveRange(56, 72));
+        expect(size.width / size.height, closeTo(400 / 256, 0.01));
+        await g.up();
+        await t.pump(const Duration(milliseconds: 400));
+        expect(t.state<RaveRefreshState>(find.byType(RaveRefresh)).refreshing, isTrue);
+        final a = reelTurns(t).value;
+        await t.pump(const Duration(milliseconds: 300));
+        final b = reelTurns(t).value;
+        if (reduce) {
+          expect(b, 0);
+        } else {
+          expect(b, isNot(a));
+        }
+        done.complete();
+        await t.pumpAndSettle();
+      });
+    }
 
     testWidgets('tarik di atas: isi meregang tanpa celah, ambang memicu tepat sekali', (t) async {
       var n = 0;
