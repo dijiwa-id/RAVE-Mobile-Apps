@@ -5,7 +5,7 @@ import 'dart:io';
 /// Log putar lokal untuk `POST /v1/events/offline-plays` (ADR-0004 §Putar offline, API.md §12.1).
 ///
 /// Tiap putar dari berkas unduhan dicatat persisten dengan `seq` monoton per perangkat (kunci idempotensi `(device_id, seq)`).
-/// Unggahan belum dibuat di irisan ini; entri menunggu sampai batas `download.report_max_age_days` (default 35 hari) lalu dibuang.
+/// Entri menunggu unggah (OfflineManager.uploadPlays) sampai batas `download.report_max_age_days` (default 35 hari) lalu dibuang.
 /// Berkas `plays.json` di folder unduhan (privat, tak ikut cadangan). Tulis atomik & diserialkan.
 class PlayLog {
   PlayLog(this.dir, {DateTime Function()? now, this.maxAge = const Duration(days: 35), this.maxEntries = 5000}) : _now = now ?? DateTime.now;
@@ -80,6 +80,15 @@ class PlayLog {
         await _save();
       });
 
+  /// Hapus entri yang sudah final di server (`accepted`/`duplicate`/`rejected`).
+  Future<void> remove(String deviceId, Set<int> seqs) => _locked(() async {
+        await _load();
+        if (seqs.isEmpty) return;
+        final before = _plays.length;
+        _plays.removeWhere((p) => p['device_id'] == deviceId && seqs.contains(p['seq']));
+        if (_plays.length != before) await _save();
+      });
+
   /// Entri menunggu unggah (salinan). Format tiap entri = isi `plays[]` + `device_id` untuk pengelompokan batch.
   Future<List<Map<String, dynamic>>> pending() => _locked(() async {
         await _load();
@@ -90,12 +99,14 @@ class PlayLog {
 /// Pencatat satu sesi putar lokal: menghitung waktu dengar nyata (hanya saat `playing`) dan menyimpannya berkala
 /// serta saat selesai. Jam diinjeksi agar bisa diuji.
 class LocalPlayTracker {
-  LocalPlayTracker(this._log, this.deviceId, this.seq, {DateTime Function()? now, this.every = const Duration(seconds: 15)}) : _now = now ?? DateTime.now;
+  LocalPlayTracker(this._log, this.deviceId, this.seq, {DateTime Function()? now, this.every = const Duration(seconds: 15), this.onDone}) : _now = now ?? DateTime.now;
   final PlayLog _log;
   final String deviceId;
   final int seq;
   final DateTime Function() _now;
   final Duration every;
+  /// Dipanggil sekali setelah total akhir tertulis (pemicu unggah laporan).
+  final void Function()? onDone;
 
   int _ms = 0;
   DateTime? _since;
@@ -127,5 +138,6 @@ class LocalPlayTracker {
     _timer?.cancel();
     _timer = null;
     await _log.setPlayed(deviceId, seq, total);
+    onDone?.call();
   }
 }

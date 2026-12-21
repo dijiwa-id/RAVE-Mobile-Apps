@@ -17,7 +17,7 @@ class AppState {
     player.offline ??= this.offline;
     // Masuk/ganti akun tanpa restart: buang unduhan akun lain (ADR-0004 §Kewajiban klien).
     api.addListener(() {
-      if (OfflineGate.enabled) unawaited(this.offline.syncAccount().catchError((Object _) {}));
+      if (OfflineGate.enabled) unawaited(this.offline.syncAccount().then((_) => this.offline.syncOnline()).catchError((Object _) {}));
     });
   }
   final OfflineManager offline;

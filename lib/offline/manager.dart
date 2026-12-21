@@ -49,6 +49,18 @@ class ApiBackend implements OfflineBackend {
   Future<http.StreamedResponse> fetch(String url) => _client.send(http.Request('GET', Uri.parse(url))).timeout(const Duration(seconds: 30));
 }
 
+/// Ringkasan satu putaran unggah laporan putar offline.
+class PlayUploadResult {
+  const PlayUploadResult({this.sent = 0, this.accepted = 0, this.duplicate = 0, this.rejected = 0});
+  final int sent, accepted, duplicate, rejected;
+}
+
+/// Ringkasan satu putaran recheck lisensi.
+class RecheckResult {
+  const RecheckResult({this.renewed = 0, this.removed = 0});
+  final int renewed, removed;
+}
+
 /// Kemajuan unduhan satu konten.
 class DownloadProgress {
   const DownloadProgress(this.phase, this.title, [this.fraction]);
@@ -69,7 +81,7 @@ class OflPlayback {
 /// Unduhan offline (ADR-0004), irisan 1: unduh satu konten, daftar, hapus, buka untuk diputar.
 /// Berkas = `RAVEOFL1` terenkripsi; CEK tidak pernah disimpan polos (dibuka dari lisensi dengan kunci perangkat saat memutar).
 class OfflineManager extends ChangeNotifier {
-  OfflineManager(this.backend, {Future<Directory> Function()? dir, SecretKv? kv, OfflineClock? clock, this.pollCap = const Duration(seconds: 10), this.maxPolls = 12})
+  OfflineManager(this.backend, {Future<Directory> Function()? dir, SecretKv? kv, OfflineClock? clock, this.pollCap = const Duration(seconds: 10), this.maxPolls = 12, this.autoUpload = true})
       : _dir = dir ?? _defaultDir,
         _kv = kv ?? const SecureKv(),
         clock = clock ?? OfflineClock();
@@ -83,6 +95,9 @@ class OfflineManager extends ChangeNotifier {
   final OfflineClock clock;
   final Duration pollCap;
   final int maxPolls;
+
+  /// Unggah laporan otomatis begitu putar lokal selesai (dimatikan hanya di uji).
+  final bool autoUpload;
 
   static Future<Directory> _defaultDir() async => Directory('${(await getApplicationSupportDirectory()).path}/offline');
 
@@ -484,14 +499,204 @@ class OfflineManager extends ChangeNotifier {
     try {
       final log = await _pl();
       final seq = await log.begin(deviceId: pb.deviceId, licenseId: pb.record.licenseId, kind: pb.record.kind, contentId: pb.record.contentId, startedAt: clock.now);
-      return LocalPlayTracker(log, pb.deviceId, seq);
+      final tag = '${pb.deviceId}:$seq';
+      _live.add(tag);
+      return LocalPlayTracker(log, pb.deviceId, seq, onDone: () {
+        _live.remove(tag);
+        if (autoUpload) unawaited(uploadPlays().catchError((Object _) => const PlayUploadResult()));
+      });
     } catch (_) {
       return null;
     }
   }
 
+  /// Putar yang masih berjalan (`deviceId:seq`): jangan diunggah dulu, lama dengarnya belum final.
+  final _live = <String>{};
+
   /// Log putar lokal yang menunggu unggah.
   Future<List<Map<String, dynamic>>> pendingPlays() async => (await _pl()).pending();
+
+
+  // ---- Sinkron saat online: laporan putar & recheck (ADR-0004 §Kewajiban klien) ----
+  DateTime? _uploadNotBefore;
+  int _uploadFails = 0;
+  bool _uploading = false;
+  DateTime? _recheckNotBefore;
+  int _recheckFails = 0;
+  bool _rechecking = false;
+
+  static Duration _backoff(int fails) => Duration(seconds: (15 * (1 << (fails - 1).clamp(0, 6))).clamp(15, 900));
+
+  /// Recheck lalu unggah laporan; aman dipanggil berulang (tiap bagian punya kunci & jeda sendiri). Tak pernah melempar.
+  Future<void> syncOnline() async {
+    if (!ready || backend.userId == null) return;
+    try {
+      await recheckLicenses();
+    } catch (_) {}
+    try {
+      await uploadPlays();
+    } catch (_) {}
+  }
+
+  /// Unggah catatan putar akun aktif (perangkat akun ini) dalam batch ≤ [batchSize]. Hapus lokal hanya untuk jawaban final.
+  Future<PlayUploadResult> uploadPlays({int batchSize = 200}) async {
+    final userId = backend.userId;
+    if (userId == null || _uploading) return const PlayUploadResult();
+    final nb = _uploadNotBefore;
+    if (nb != null && clock.now.isBefore(nb)) return const PlayUploadResult();
+    _uploading = true;
+    var accepted = 0, duplicate = 0, rejected = 0, sent = 0;
+    try {
+      final deviceId = await _readDeviceId(userId);
+      if (deviceId == null) return const PlayUploadResult();
+      final log = await _pl();
+      while (true) {
+        final todo = [
+          for (final p in await log.pending())
+            if (p['device_id'] == deviceId && !_live.contains('$deviceId:${p['seq']}')) p,
+        ]..sort((a, b) => (a['seq'] as int).compareTo(b['seq'] as int));
+        if (todo.isEmpty) break;
+        final batch = todo.take(batchSize).toList();
+        final plays = [
+          for (final p in batch) {for (final e in p.entries) if (e.key != 'device_id') e.key: e.value},
+        ];
+        Json res;
+        try {
+          res = await backend.request('/v1/events/offline-plays', method: 'POST', body: {'device_id': deviceId, 'plays': plays}) as Json;
+        } on ApiError catch (e) {
+          if (e.status == 400) {
+            // Batch tak valid: bukan sementara → buang agar tak mengulang tanpa batas.
+            debugPrint('offline-plays: batch ditolak 400 (${batch.length}): ${e.message}');
+            await log.remove(deviceId, {for (final p in batch) p['seq'] as int});
+            rejected += batch.length;
+            continue;
+          }
+          final ra = e.problem['retry_after_s'];
+          _uploadFails++;
+          _uploadNotBefore = clock.now.add(e.status == 429 && ra is num ? Duration(seconds: ra.toInt().clamp(1, 900)) : _backoff(_uploadFails));
+          break; // 401/403/404/429/5xx: bukan final, simpan & coba lagi nanti
+        } on OfflineError {
+          _uploadFails++;
+          _uploadNotBefore = clock.now.add(_backoff(_uploadFails));
+          break;
+        }
+        final sentSeqs = {for (final p in batch) p['seq'] as int};
+        final done = <int>{};
+        for (final r in (res['results'] as List? ?? const [])) {
+          if (r is! Map) continue;
+          final seq = (r['seq'] as num?)?.toInt();
+          if (seq == null || !sentSeqs.contains(seq)) continue;
+          switch (r['status']) {
+            case 'accepted':
+              accepted++;
+              done.add(seq);
+            case 'duplicate':
+              duplicate++;
+              done.add(seq);
+            case 'rejected':
+              rejected++;
+              debugPrint('offline-plays: seq $seq ditolak (${r['reason']})');
+              done.add(seq);
+          }
+        }
+        sent += batch.length;
+        await log.remove(deviceId, done);
+        _uploadFails = 0;
+        _uploadNotBefore = null;
+        if (done.isEmpty) break; // jawaban tak terbaca: jangan berputar
+        if (batch.length < batchSize) break;
+      }
+    } finally {
+      _uploading = false;
+    }
+    return PlayUploadResult(sent: sent, accepted: accepted, duplicate: duplicate, rejected: rejected);
+  }
+
+  /// Cek ulang lisensi akun aktif bila ada yang melewati `recheck_at`. `renewed` → simpan lisensi baru (setelah verifikasi
+  /// tanda tangan & pengikatan); `revoked`/`expired`/`unknown` → hapus berkas; `unchanged` → biarkan.
+  Future<RecheckResult> recheckLicenses({bool force = false}) async {
+    final userId = backend.userId;
+    if (userId == null || _rechecking) return const RecheckResult();
+    final now = clock.now;
+    final nb = _recheckNotBefore;
+    if (!force && nb != null && now.isBefore(nb)) return const RecheckResult();
+    final mine = records;
+    if (mine.isEmpty || (!force && !mine.any((r) => !r.recheckAt.isAfter(now)))) return const RecheckResult();
+    _rechecking = true;
+    try {
+      final deviceId = await _readDeviceId(userId);
+      if (deviceId == null) return const RecheckResult();
+      final ids = [for (final r in mine.take(2000)) r.licenseId];
+      Json res;
+      try {
+        res = await backend.request('/v1/offline/recheck', method: 'POST', body: {'device_id': deviceId, 'license_ids': ids}) as Json;
+      } on ApiError catch (e) {
+        final ra = e.problem['retry_after_s'];
+        _recheckFails++;
+        _recheckNotBefore = clock.now.add(ra is num ? Duration(seconds: ra.toInt().clamp(1, 900)) : _backoff(_recheckFails));
+        return const RecheckResult();
+      } on OfflineError {
+        _recheckFails++;
+        _recheckNotBefore = clock.now.add(_backoff(_recheckFails));
+        return const RecheckResult();
+      }
+      _recheckFails = 0;
+      final checked = DateTime.tryParse('${res['checked_at']}');
+      if (checked != null) clock.observe(server: checked);
+      final next = DateTime.tryParse('${res['next_recheck_at']}');
+      _recheckNotBefore = next != null && next.isAfter(clock.now) ? next : null;
+
+      final asked = ids.toSet();
+      final gone = <String>{};
+      for (final r in (res['revoked'] as List? ?? const [])) {
+        final id = r is Map ? r['license_id'] : null;
+        if (id is String && asked.contains(id)) gone.add(id);
+      }
+      for (final k in ['expired', 'unknown']) {
+        for (final id in (res[k] as List? ?? const [])) {
+          if (id is String && asked.contains(id)) gone.add(id);
+        }
+      }
+      var renewedN = 0;
+      final st = await _st();
+      final byId = {for (final r in _all) r.licenseId: r};
+      final updated = <String, DownloadRecord>{};
+      for (final r in (res['renewed'] as List? ?? const [])) {
+        if (r is! Map) continue;
+        final id = r['license_id'];
+        final old = id is String && asked.contains(id) && !gone.contains(id) ? byId[id] : null;
+        if (old == null || old.userId != userId) continue;
+        try {
+          final signed = SignedLicense.fromJson(r['license'] as Map<String, dynamic>);
+          final p = await _verify(signed);
+          checkBinding(p, userId: userId, deviceId: deviceId, kind: old.kind, contentId: old.contentId);
+          if (p.licenseId != old.licenseId || p.artifactSha256 != (await _verify(old.license)).artifactSha256) continue;
+          clock.observe(server: p.issuedAt);
+          updated[id as String] = DownloadRecord(
+            licenseId: old.licenseId, userId: old.userId, kind: old.kind, contentId: old.contentId, title: old.title, subtitle: old.subtitle,
+            durationMs: old.durationMs, file: old.file, size: old.size, license: signed, expiresAt: p.expiresAt, recheckAt: p.recheckAt,
+            downloadedAt: old.downloadedAt, imageUrl: old.imageUrl, artistKey: old.artistKey, releaseId: old.releaseId,
+          );
+          renewedN++;
+        } catch (e) {
+          debugPrint('recheck: lisensi baru ditolak ($id): $e'); // lisensi lama dipertahankan
+        }
+      }
+      for (final id in gone) {
+        final old = byId[id];
+        if (old != null && old.userId == userId) await st.deleteFile(old.file);
+      }
+      _all = [
+        for (final r in _all)
+          if (!(gone.contains(r.licenseId) && r.userId == userId)) updated[r.licenseId] ?? r,
+      ];
+      await _persist();
+      notifyListeners();
+      return RecheckResult(renewed: renewedN, removed: gone.length);
+    } finally {
+      _rechecking = false;
+    }
+  }
 
   /// Hasil unduhan siap diputar saat tak ada jaringan (tersedia & berlaku).
   bool canPlayOffline(String kind, String id) {
