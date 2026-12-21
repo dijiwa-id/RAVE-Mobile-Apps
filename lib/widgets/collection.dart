@@ -105,7 +105,7 @@ class _CollectionPageState extends State<CollectionPage> {
                   Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Eyebrow(widget.kind, color: rc.text),
                     const SizedBox(height: 6),
-                    FitTitle(widget.title, size: 42, minSize: 26, maxLines: 2),
+                    FitTitle(widget.title, size: 42, minSize: 26),
                   ]),
                 ),
                 const SizedBox(height: 8),

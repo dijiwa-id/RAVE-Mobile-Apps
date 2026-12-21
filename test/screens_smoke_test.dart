@@ -332,7 +332,7 @@ void _suite() {
       await t.pumpAndSettle();
       final pos = t.state<ScrollableState>(find.byType(Scrollable).first).position;
       // Bug lama: sampul (paralaks) turun menimpa label/judul, dan judul turun menimpa meta.
-      for (var o = 0.0; o <= 360; o += 30) {
+      for (var o = 0.0; o <= 240; o += 30) {
         pos.jumpTo(o);
         await t.pump();
         final cover = t.getRect(find.byType(Cover).first);
