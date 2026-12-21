@@ -58,7 +58,11 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
     _server = _app.settings.server;
     _app.settings.addListener(_onSettings);
     _life = AppLifecycleListener(onResume: () {
-      if (_down) _check();
+      if (_down) {
+        _check();
+      } else {
+        _syncOffline();
+      }
     });
     _check();
   }
@@ -76,6 +80,11 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
     _server = _app.settings.server;
     _fails = 0;
     _check();
+  }
+
+  /// Server terjangkau: kirim laporan putar offline & cek ulang lisensi (tak melempar; punya jeda sendiri).
+  void _syncOffline() {
+    if (OfflineGate.enabled && _app.api.authed) unawaited(_app.offline.syncOnline());
   }
 
   Future<void> _check() async {
@@ -98,6 +107,7 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
     if (ok) {
       _fails = 0;
       if (wasDown) _app.cache.clear(); // muat ulang layar yang tadi gagal
+      _syncOffline();
       return;
     }
     _fails++;

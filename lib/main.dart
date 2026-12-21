@@ -29,7 +29,7 @@ Future<void> main() async {
   await player.init();
   final state = AppState(settings, api, player, Likes(api));
   // Indeks unduhan offline: dimuat di latar; galat penyimpanan tidak boleh menghambat start.
-  if (OfflineGate.enabled) unawaited(state.offline.init().catchError((Object _) {}));
+  if (OfflineGate.enabled) unawaited(state.offline.init().then((_) => state.offline.syncOnline()).catchError((Object _) {}));
   runApp(RaveApp(state: state));
 }
 

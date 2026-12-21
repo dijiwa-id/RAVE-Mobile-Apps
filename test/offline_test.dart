@@ -65,13 +65,41 @@ class FakeBackend implements OfflineBackend {
   }
 }
 
+/// FakeBackend + rute sinkron tahap 2 (offline-plays, recheck) yang bisa diskrip.
+class ScriptBackend extends FakeBackend {
+  ScriptBackend() : super();
+  final uploads = <Map<String, dynamic>>[];
+  Map<int, String> status = {};
+  int failUploads = 0;
+  Object? error;
+  Map<String, dynamic>? recheck, lastRecheck;
+  DateTime? next;
+  @override
+  Future<dynamic> request(String path, {String method = 'GET', Object? body}) async {
+    if (path == '/v1/events/offline-plays') {
+      if (failUploads-- > 0) throw const OfflineError();
+      if (error != null) throw error!;
+      final b = Map<String, dynamic>.from(body! as Map);
+      uploads.add(b);
+      return {'results': [for (final p in b['plays'] as List) {'seq': p['seq'], 'status': status[p['seq']] ?? 'accepted'}]};
+    }
+    if (path == '/v1/offline/recheck') {
+      if (error != null) throw error!;
+      lastRecheck = Map<String, dynamic>.from(body! as Map);
+      calls.add('POST $path');
+      return {'checked_at': DateTime.now().toUtc().toIso8601String(), 'next_recheck_at': next?.toIso8601String(), 'renewed': [], 'revoked': [], 'expired': [], 'unknown': [], 'unchanged': [], ...?recheck};
+    }
+    return super.request(path, method: method, body: body);
+  }
+}
+
 MemoryKv seededKv([String u = user]) => MemoryKv()
   ..map[deviceKeyKey(u)] = jsonEncode({'d': vec['d'], 'x': vec['x'], 'y': vec['y']})
   ..map[deviceIdKey(u)] = device;
 
-Future<OfflineManager> manager(Directory dir, FakeBackend be, {OfflineClock? clock, MemoryKv? kv0}) async {
+Future<OfflineManager> manager(Directory dir, FakeBackend be, {OfflineClock? clock, MemoryKv? kv0, bool auto = true}) async {
   final kv = kv0 ?? seededKv();
-  final m = OfflineManager(be, dir: () async => dir, kv: kv, clock: clock, pollCap: const Duration(milliseconds: 1));
+  final m = OfflineManager(be, dir: () async => dir, kv: kv, clock: clock, pollCap: const Duration(milliseconds: 1), autoUpload: auto);
   await m.init();
   return m;
 }
@@ -446,6 +474,154 @@ void main() {
       now = now.add(const Duration(days: 36));
       await log.begin(deviceId: 'd', licenseId: 'l', kind: 'track', contentId: 't');
       expect(await log.pending(), hasLength(1)); // entri > 35 hari dibuang
+    });
+  });
+
+  group('sinkron online (tahap 2): laporan putar & recheck', () {
+    late Directory tmp;
+    setUp(() => tmp = Directory.systemTemp.createTempSync('ofs'));
+    tearDown(() => tmp.deleteSync(recursive: true));
+
+    Future<OfflineManager> withPlays(ScriptBackend be, int n, {OfflineClock? clock}) async {
+      final m = await manager(tmp, be, clock: clock, auto: false);
+      await dl(m);
+      final pb = (await m.open('track', track))!;
+      for (var i = 0; i < n; i++) {
+        final t = (await m.beginPlay(pb))!;
+        t.setPlaying(true);
+        await t.finish();
+      }
+      return m;
+    }
+
+    test('batch ≤ 200, urut seq; accepted/duplicate/rejected dihapus lokal; field sesuai kontrak', () async {
+      final be = ScriptBackend();
+      final m = await withPlays(be, 5);
+      be.uploads.clear();
+      be.status = {1: 'duplicate', 3: 'rejected'};
+      final r = await m.uploadPlays(batchSize: 2);
+      expect((r.accepted, r.duplicate, r.rejected), (3, 1, 1));
+      expect(be.uploads.map((b) => (b['plays'] as List).map((p) => p['seq']).toList()), [[0, 1], [2, 3], [4]]);
+      final p0 = (be.uploads.first['plays'] as List).first as Map;
+      expect(be.uploads.first['device_id'], device);
+      expect(p0.keys.toSet(), {'seq', 'license_id', 'track_id', 'started_at', 'played_ms'});
+      expect(await m.pendingPlays(), isEmpty);
+    });
+
+    test('galat jaringan / 429 / 5xx: catatan dipertahankan, ada jeda (backoff), lalu terkirim ulang idempoten', () async {
+      var now = DateTime.now().toUtc();
+      final clock = OfflineClock(now: () => now);
+      final be = ScriptBackend();
+      final m = await withPlays(be, 2, clock: clock);
+      be.uploads.clear();
+      be.error = const OfflineError();
+      await m.uploadPlays();
+      expect(await m.pendingPlays(), hasLength(2));
+      be.error = null;
+      be.uploads.clear();
+      await m.uploadPlays(); // masih dalam jeda
+      expect(be.uploads, isEmpty);
+      now = now.add(const Duration(minutes: 20));
+      be.error = ApiError(429, 'terlalu sering', {'code': 'rate_limited', 'retry_after_s': 60});
+      await m.uploadPlays();
+      expect(await m.pendingPlays(), hasLength(2));
+      be.error = null;
+      now = now.add(const Duration(seconds: 61));
+      await m.uploadPlays();
+      expect(await m.pendingPlays(), isEmpty);
+      be.uploads.clear();
+      be.error = ApiError(502, 'hulu', {'code': 'upstream_error'});
+      final m2 = await withPlays(be, 1, clock: clock);
+      now = now.add(const Duration(hours: 1));
+      await m2.uploadPlays();
+      expect(await m2.pendingPlays(), hasLength(1));
+    });
+
+    test('400 membuang batch (tak diulang tanpa batas); putar yang sedang berjalan tidak diunggah; akun lain tak dikirim', () async {
+      await PlayLog(tmp).begin(deviceId: 'dev-lain', licenseId: 'aaaaaaaa-0000-0000-0000-000000000009', kind: 'track', contentId: track);
+      final be = ScriptBackend();
+      final m = await withPlays(be, 1);
+      final pb = (await m.open('track', track))!;
+      final live = (await m.beginPlay(pb))!; // belum selesai
+      be.uploads.clear();
+      await m.uploadPlays();
+      expect(be.uploads.single['plays'].map((p) => p['seq']), [0]); // seq berjalan tidak ikut
+      expect((await m.pendingPlays()).where((p) => p['device_id'] == device).map((p) => p['seq']), [live.seq]);
+      be.error = ApiError(400, 'tak valid');
+      await live.finish();
+      await m.uploadPlays();
+      expect((await m.pendingPlays()).map((p) => p['device_id']), ['dev-lain']); // hanya milik akun lain yang tersisa
+      be.error = null;
+      be.uploads.clear();
+      // catatan perangkat akun lain tidak dikirim atas nama akun aktif
+      await m.uploadPlays();
+      expect(be.uploads, isEmpty);
+      be.userId = null; // tanpa akun
+      await m.uploadPlays();
+      expect(be.uploads, isEmpty);
+    });
+
+    test('syncOnline yang terpicu sebelum init selesai menunggu (tidak hilang diam-diam)', () async {
+      final be = ScriptBackend();
+      final m = await withPlays(be, 1);
+      final late = OfflineManager(be, dir: () async => tmp, kv: seededKv(), autoUpload: false);
+      final f = late.syncOnline(); // sebelum init
+      be.uploads.clear();
+      await late.init();
+      await f;
+      expect(be.uploads.single['plays'], hasLength(1));
+      expect(await m.pendingPlays(), isNotNull);
+    });
+
+    test('recheck: tidak jatuh tempo → tak ada permintaan; renewed diverifikasi & disimpan; unchanged dibiarkan', () async {
+      final be = ScriptBackend();
+      final m = await manager(tmp, be);
+      await dl(m);
+      be.calls.clear();
+      await m.recheckLicenses();
+      expect(be.calls.where((c) => c.contains('recheck')), isEmpty);
+      final lic = vec['license'];
+      be.recheck = {'renewed': [{'license_id': 'aaaaaaaa-0000-0000-0000-000000000001', 'license': lic}], 'unchanged': []};
+      var r = await m.recheckLicenses(force: true);
+      expect((r.renewed, r.removed), (1, 0));
+      expect(be.lastRecheck!['device_id'], device);
+      expect(be.lastRecheck!['license_ids'], ['aaaaaaaa-0000-0000-0000-000000000001']);
+      expect(m.canPlayOffline('track', track), isTrue);
+      // tanda tangan rusak → lisensi lama dipertahankan
+      final bad = Map<String, dynamic>.of(lic as Map<String, dynamic>)..['sig'] = b64uEncode(Uint8List(64));
+      be.recheck = {'renewed': [{'license_id': 'aaaaaaaa-0000-0000-0000-000000000001', 'license': bad}]};
+      be.next = null;
+      r = await (await manager(tmp, be)).recheckLicenses(force: true);
+      expect((r.renewed, r.removed), (0, 0));
+      be.recheck = {'unchanged': ['aaaaaaaa-0000-0000-0000-000000000001']};
+      r = await m.recheckLicenses(force: true);
+      expect((r.renewed, r.removed), (0, 0));
+      expect(m.has('track', track), isTrue);
+    });
+
+    test('recheck: revoked / expired / unknown menghapus berkas; id yang tak diminta diabaikan; 429 → jeda', () async {
+      for (final key in ['revoked', 'expired', 'unknown']) {
+        final be = ScriptBackend();
+        final m = await manager(tmp, be);
+        final rec = await dl(m);
+        final id = rec.licenseId;
+        be.recheck = {key: [if (key == 'revoked') {'license_id': id, 'reason': 'MEMBERSHIP'} else id, if (key != 'revoked') 'ffffffff-0000-0000-0000-000000000000']};
+        final r = await m.recheckLicenses(force: true);
+        expect(r.removed, 1, reason: key);
+        expect(File('${tmp.path}/${rec.file}').existsSync(), isFalse, reason: key);
+        expect(m.has('track', track), isFalse, reason: key);
+        expect(await m.open('track', track), isNull);
+      }
+      final be = ScriptBackend();
+      final m = await manager(tmp, be);
+      await dl(m);
+      be.error = ApiError(429, 'pelan', {'retry_after_s': 60});
+      await m.recheckLicenses(force: true);
+      be.error = null;
+      be.calls.clear();
+      await m.recheckLicenses();
+      expect(be.calls.where((c) => c.contains('recheck')), isEmpty);
+      expect(m.has('track', track), isTrue); // galat tidak menghapus apa pun
     });
   });
 
