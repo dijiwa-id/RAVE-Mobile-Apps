@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../offline/manager.dart';
 import '../player/player.dart';
 import 'api.dart';
 import 'appearance.dart';
@@ -9,7 +10,10 @@ import 'settings.dart';
 
 /// Dependensi aplikasi (tanpa paket DI/state tambahan): diakses lewat `App.of(context)`.
 class AppState {
-  AppState(this.settings, this.api, this.player, this.likes);
+  AppState(this.settings, this.api, this.player, this.likes, [OfflineManager? offline]) : offline = offline ?? OfflineManager(ApiBackend(api)) {
+    player.offline ??= this.offline;
+  }
+  final OfflineManager offline;
   final Settings settings;
   final Api api;
   final Player player;

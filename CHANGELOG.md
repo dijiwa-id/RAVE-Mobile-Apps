@@ -6,6 +6,11 @@ tag git `mobile-vX.Y.Z`. Kompatibel dengan API gateway RAVE `/v1`.
 
 ## [Unreleased]
 
+### Ditambahkan
+- Unduhan offline Premium, irisan pertama (#1, ADR-0004): unduh lagu dari menu titik tiga, berkas terenkripsi `RAVEOFL1` + lisensi
+  bertanda tangan terikat akun & perangkat, daftar & hapus di Pustaka → Unduhan, putar dari berkas lokal saat server tak terjangkau.
+  Tersedia bila Super Admin menyalakan `download.enabled`.
+
 ## [0.4.3] - 2026-12-16
 
 ### Diubah

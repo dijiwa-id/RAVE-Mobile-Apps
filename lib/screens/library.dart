@@ -8,6 +8,7 @@ import '../widgets/common.dart';
 import '../widgets/motion.dart';
 import '../widgets/verified_badge.dart';
 import '../widgets/feedback.dart';
+import 'downloads.dart';
 import 'login.dart';
 import '../widgets/playlist_actions.dart';
 import 'routes.dart';
@@ -45,6 +46,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               const SizedBox(width: 12),
               Expanded(child: Text(s.yourLibrary.toUpperCase(), style: Rave.poster(34))),
               IconButton(tooltip: s.createPlaylist, onPressed: () => showCreateSheet(context), icon: const Icon(Icons.add_rounded, size: 28)),
+              if (app.api.authed) IconButton(tooltip: s.downloads, onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DownloadsScreen())), icon: const Icon(Icons.download_done_rounded)),
               if (app.api.authed) IconButton(tooltip: s.settings, onPressed: () => openItem(context, 'settings', ''), icon: const Icon(Icons.settings_outlined)),
             ]),
           ),

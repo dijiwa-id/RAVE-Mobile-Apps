@@ -11,6 +11,9 @@ import '../core/api.dart';
 import '../core/i18n.dart';
 import '../core/models.dart' hide MediaItem;
 import '../core/settings.dart';
+import '../offline/license.dart' show LicenseException;
+import '../offline/manager.dart';
+import '../offline/ofl_audio_source.dart';
 import 'audio_fx.dart';
 
 /// Item yang bisa diputar: lagu atau episode podcast.
@@ -76,6 +79,12 @@ class Player extends ChangeNotifier {
   }
   final Api api;
   final Settings settings;
+
+  /// Unduhan offline (ADR-0004). Dipakai hanya bila server tak terjangkau; saat online selalu streaming (stream tercatat).
+  OfflineManager? offline;
+
+  /// Item aktif diputar dari berkas unduhan terenkripsi (tanpa sesi server).
+  bool localPlayback = false;
 
   /// Pemutar utama. Bukan `final`: bila efek audio (equalizer/loudness) gagal dibuat di perangkat, pemutar
   /// dibuat ulang tanpa efek (lihat [_dropFx]) — pemutaran tidak boleh rusak karena equalizer.
@@ -551,6 +560,7 @@ class Player extends ChangeNotifier {
     if (gen != _loadGen) return;
     current = item;
     session = null;
+    localPlayback = false;
     error = null;
     buffering = true;
     notifyListeners();
@@ -577,9 +587,48 @@ class Player extends ChangeNotifier {
       if (fresh) _queueEvent('start');
     } catch (e) {
       if (gen != _loadGen) return;
+      if (e is OfflineError && await _loadLocal(item, resume, autoplay, gen)) return;
+      if (gen != _loadGen) return;
       error = e is ApiError && e.status == 402 ? _s.premiumEpisode : e is ApiError ? e.message : _s.offline;
       buffering = false;
       notifyListeners();
+    }
+  }
+
+  /// Server tak terjangkau → putar dari unduhan bila ada & lisensinya sah. Mengembalikan true bila sudah ditangani
+  /// (berhasil atau galat lisensi ditampilkan); false bila tidak ada unduhan (galat jaringan biasa).
+  Future<bool> _loadLocal(Playable item, Duration resume, bool autoplay, int gen) async {
+    final off = offline;
+    if (off == null || !off.has(item.kind, item.id)) return false;
+    try {
+      final pb = await off.open(item.kind, item.id);
+      if (pb == null) return false;
+      if (gen != _loadGen) return true;
+      await _setSource(OflAudioSource(pb.reader), resume);
+      localPlayback = true;
+      buffering = false;
+      _publishItem();
+      if (autoplay) {
+        _focusPaused = false;
+        unawaited(audio.play());
+      }
+      notifyListeners();
+    } catch (e) {
+      if (gen != _loadGen) return true;
+      error = e is LicenseException ? _s.dlLicenseInvalid : _s.dlPlayFailed;
+      buffering = false;
+      notifyListeners();
+    }
+    return true;
+  }
+
+  Future<void> _setSource(AudioSource src, Duration resume) async {
+    try {
+      await audio.setAudioSource(src, initialPosition: resume);
+    } catch (e) {
+      if ((_eq == null && _loud == null) || !looksLikeFxError(e)) rethrow;
+      await _dropFx();
+      await audio.setAudioSource(src, initialPosition: resume);
     }
   }
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -25,6 +27,8 @@ Future<void> main() async {
   final player = Player(api, settings);
   await player.init();
   final state = AppState(settings, api, player, Likes(api));
+  // Indeks unduhan offline: dimuat di latar; galat penyimpanan tidak boleh menghambat start.
+  unawaited(state.offline.init().catchError((Object _) {}));
   runApp(RaveApp(state: state));
 }
 
