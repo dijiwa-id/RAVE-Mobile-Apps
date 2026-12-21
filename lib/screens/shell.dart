@@ -15,7 +15,7 @@ import '../widgets/mini_player.dart';
 import '../widgets/motion.dart';
 import 'home.dart';
 import 'library.dart';
-import 'premium.dart';
+import 'feed.dart';
 import '../widgets/playlist_actions.dart';
 import '../widgets/terms.dart';
 import 'routes.dart';
@@ -38,7 +38,7 @@ void selectShellTab(int i) {
   sh._select(i);
 }
 
-/// Kerangka utama: tab Beranda/Cari/Pustaka Kamu/Premium (navigator & riwayat sendiri) + aksi Buat;
+/// Kerangka utama: tab Beranda/Cari/Pustaka Kamu/Feed (navigator & riwayat sendiri) + aksi Buat;
 /// mini-player selalu terlihat di atas tab bar. Tombol kembali Android menutup halaman di tab dulu.
 class Shell extends StatefulWidget {
   const Shell({super.key});
@@ -117,7 +117,7 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) {
     final s = App.of(context).s;
     final rc = context.rc;
-    final roots = [const HomeScreen(), const SearchScreen(), const LibraryScreen(), const PremiumScreen()];
+    final roots = [const HomeScreen(), const SearchScreen(), const LibraryScreen(), const FeedScreen()];
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -172,7 +172,7 @@ class _ShellState extends State<Shell> {
                   NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home_rounded), label: s.home),
                   NavigationDestination(icon: const Icon(Icons.search_rounded), selectedIcon: const Icon(Icons.manage_search_rounded), label: s.search),
                   NavigationDestination(icon: const Icon(Icons.library_music_outlined), selectedIcon: const Icon(Icons.library_music_rounded), label: s.library),
-                  NavigationDestination(icon: const _PremiumIcon(active: false), selectedIcon: const _PremiumIcon(active: true), label: 'Premium'),
+                  NavigationDestination(icon: const Icon(Icons.dynamic_feed_outlined), selectedIcon: const Icon(Icons.dynamic_feed_rounded), label: s.feed),
                   NavigationDestination(icon: const Icon(Icons.add_circle_outline_rounded), label: s.create),
                 ],
               ),
@@ -180,24 +180,6 @@ class _ShellState extends State<Shell> {
           ),
         ]),
       ),
-    );
-  }
-}
-
-/// Ikon Premium: piringan kecil berlabel mustard (khas RAVE, bukan logo merek lain).
-class _PremiumIcon extends StatelessWidget {
-  const _PremiumIcon({required this.active});
-  final bool active;
-  @override
-  Widget build(BuildContext context) {
-    final rc = context.rc;
-    final c = active ? rc.accent : rc.subtle;
-    return Container(
-      width: 25,
-      height: 25,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: rc.isLight ? rc.base : const Color(0xFF151316), border: Border.all(color: c, width: 1.6)),
-      alignment: Alignment.center,
-      child: Container(width: 9, height: 9, decoration: BoxDecoration(shape: BoxShape.circle, color: c)),
     );
   }
 }
