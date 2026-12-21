@@ -12,6 +12,7 @@ import '../core/version.dart';
 import 'device_key.dart';
 import 'license.dart';
 import 'ofl.dart';
+import 'play_log.dart';
 import 'store.dart';
 
 /// Galat unduhan yang siap tampil (pesan sudah manusiawi: dari `detail` server atau teks umum).
@@ -59,9 +60,10 @@ class DownloadProgress {
 
 /// Hasil [OfflineManager.open]: berkas siap diputar (dekripsi per potongan) + metadata.
 class OflPlayback {
-  const OflPlayback(this.record, this.reader);
+  const OflPlayback(this.record, this.reader, this.deviceId);
   final DownloadRecord record;
   final OflReader reader;
+  final String deviceId;
 }
 
 /// Unduhan offline (ADR-0004), irisan 1: unduh satu konten, daftar, hapus, buka untuk diputar.
@@ -70,14 +72,14 @@ class OfflineManager extends ChangeNotifier {
   OfflineManager(this.backend, {Future<Directory> Function()? dir, SecretKv? kv, OfflineClock? clock, this.pollCap = const Duration(seconds: 10), this.maxPolls = 12})
       : _dir = dir ?? _defaultDir,
         _kv = kv ?? const SecureKv(),
-        clock = clock ?? OfflineClock() {
-    _key = DeviceKey(_kv);
-  }
+        clock = clock ?? OfflineClock();
 
   final OfflineBackend backend;
   final Future<Directory> Function() _dir;
   final SecretKv _kv;
-  late final DeviceKey _key;
+  final _keys = <String, DeviceKey>{};
+  PlayLog? _plays;
+  String? _syncedUser;
   final OfflineClock clock;
   final Duration pollCap;
   final int maxPolls;
@@ -115,6 +117,10 @@ class OfflineManager extends ChangeNotifier {
   }
 
   Future<DownloadStore> _st() async => _store ??= DownloadStore(await _dir());
+  Future<PlayLog> _pl() async => _plays ??= PlayLog((await _st()).dir, now: () => clock.now);
+
+  /// Kunci ECDH per pengguna (akun lain tak boleh memakai/menimpa kunci ini).
+  DeviceKey _keyFor(String userId) => _keys[userId] ??= DeviceKey(_kv, userId, onRegenerated: () => _dropUserDownloads(userId));
 
   /// Muat indeks, pulihkan jam kebijakan, buang unduhan akun lain & berkas sisa. Aman dipanggil berulang.
   Future<void> init() async {
@@ -125,18 +131,66 @@ class OfflineManager extends ChangeNotifier {
     clock.deviceSeen ??= c.deviceSeen;
     if (c.serverSeen != null && (clock.serverSeen == null || c.serverSeen!.isAfter(clock.serverSeen!))) clock.serverSeen = c.serverSeen;
     clock.observe();
-    // Lisensi akun lain di perangkat ini → tolak & hapus (ADR §Kewajiban klien).
-    final u = backend.userId;
-    if (u != null) {
-      final foreign = _all.where((r) => r.userId != u).toList();
-      for (final r in foreign) {
-        await st.deleteFile(r.file);
-      }
-      if (foreign.isNotEmpty) _all = [for (final r in _all) if (r.userId == u) r];
-    }
+    _meta.remove('pub'); // format lama (satu kunci di index.json): kunci publik kini di penyimpanan rahasia
+    await _purgeLegacy(st);
+    await _dropForeign(st);
     await st.sweep(_all);
     await _persist();
     ready = true;
+    notifyListeners();
+  }
+
+  /// Dipanggil saat masuk/ganti akun (tanpa restart): buang unduhan akun lain. Kunci & id perangkat akun lain TIDAK disentuh.
+  Future<void> syncAccount() async {
+    if (!ready || backend.userId == _syncedUser) return;
+    final st = await _st();
+    await _dropForeign(st);
+    await st.sweep(_all);
+    await _persist();
+    notifyListeners();
+  }
+
+  /// Lisensi akun lain di perangkat ini → tolak & hapus (ADR §Kewajiban klien).
+  Future<void> _dropForeign(DownloadStore st) async {
+    final u = backend.userId;
+    _syncedUser = u;
+    if (u == null) return;
+    final foreign = _all.where((r) => r.userId != u).toList();
+    for (final r in foreign) {
+      await st.deleteFile(r.file);
+    }
+    if (foreign.isNotEmpty) _all = [for (final r in _all) if (r.userId == u) r];
+  }
+
+  /// Kunci/id perangkat global format lama (sebelum per-pengguna): tak diketahui pemiliknya → buang bersih beserta unduhan.
+  Future<void> _purgeLegacy(DownloadStore st) async {
+    String? id, key;
+    try {
+      id = await _kv.read('ofl_device_id');
+      key = await _kv.read('ofl_device_key');
+    } catch (_) {}
+    if (id == null && key == null) return;
+    for (final k in const ['ofl_device_id', 'ofl_device_key']) {
+      try {
+        await _kv.delete(k);
+      } catch (_) {}
+    }
+    for (final r in _all) {
+      await st.deleteFile(r.file);
+    }
+    _all = [];
+  }
+
+  /// Unduhan satu pengguna tak terbuka lagi (kunci/id perangkat hilang atau dibuat ulang) → hapus bersih.
+  Future<void> _dropUserDownloads(String userId) async {
+    final st = await _st();
+    final mine = _all.where((r) => r.userId == userId).toList();
+    for (final r in mine) {
+      await st.deleteFile(r.file);
+    }
+    if (mine.isEmpty) return;
+    _all = [for (final r in _all) if (r.userId != userId) r];
+    await _persist();
     notifyListeners();
   }
 
@@ -152,51 +206,87 @@ class OfflineManager extends ChangeNotifier {
   }
 
   // ---- Perangkat & kunci publik lisensi ----
-  String? _deviceId;
+  final _deviceIds = <String, String>{};
 
-  Future<String> _ensureDevice() async {
-    final cached = _deviceId ?? await _kv.read('ofl_device_id');
-    if (cached != null) return _deviceId = cached;
+  /// Baca id perangkat; galat penyimpanan (mis. PlatformException setelah restore) → reset bersih id, kunci & unduhan pengguna.
+  Future<String?> _readDeviceId(String userId) async {
+    final cached = _deviceIds[userId];
+    if (cached != null) return cached;
+    try {
+      final id = await _kv.read(deviceIdKey(userId));
+      if (id != null) _deviceIds[userId] = id;
+      return id;
+    } catch (_) {
+      await _forgetDevice(userId);
+      return null;
+    }
+  }
+
+  Future<String> _ensureDevice(String userId) async {
+    await _keyFor(userId).pair(); // kunci dulu: bila dibuat ulang, id lama otomatis dihapus & unduhan lama dibuang
+    final cached = await _readDeviceId(userId);
+    if (cached != null) return cached;
     final r = await backend.request('/v1/me/devices', method: 'POST', body: {
       'platform': 'android',
       'name': 'Android · RAVE Mobile',
-      'public_key': await _key.publicKeyB64u(),
+      'public_key': await _keyFor(userId).publicKeyB64u(),
       'app_version': '$appVersion+$appBuild',
     }) as Json;
     final id = r['id'] as String;
-    await _kv.write('ofl_device_id', id);
-    return _deviceId = id;
+    await _kv.write(deviceIdKey(userId), id);
+    return _deviceIds[userId] = id;
   }
 
-  Future<void> _forgetDevice() async {
-    _deviceId = null;
-    await _kv.delete('ofl_device_id');
-    await _key.reset();
+  /// Perangkat hilang/rusak: hapus id & kunci pengguna ini, dan unduhannya (CEK terikat kunci lama, tak bisa dibuka lagi).
+  Future<void> _forgetDevice(String userId) async {
+    _deviceIds.remove(userId);
+    try {
+      await _kv.delete(deviceIdKey(userId));
+    } catch (_) {}
+    await _keyFor(userId).reset();
+    await _dropUserDownloads(userId);
   }
 
-  ({String kid, List<int> raw})? _pub;
+  /// Peta kid → kunci publik Ed25519 mentah (kid dihitung LOKAL dari kuncinya), di penyimpanan rahasia — bukan index.json.
+  /// Banyak entri agar lisensi lama tetap terverifikasi setelah rotasi kunci server.
+  Map<String, List<int>>? _pubs;
+  static const _pubsKey = 'ofl_pub_keys';
 
-  /// Kunci publik lisensi: memori → indeks lokal → server. [refresh] memaksa ambil ulang (kid tak dikenal).
-  Future<({String kid, List<int> raw})> _pubKey({bool refresh = false}) async {
-    if (!refresh) {
-      final m = _meta['pub'];
-      if (_pub == null && m is Map && m['kid'] is String && m['raw'] is String) _pub = (kid: m['kid'] as String, raw: b64uDecode(m['raw'] as String));
-      if (_pub != null) return _pub!;
-    }
+  Future<Map<String, List<int>>> _loadPubs() async {
+    final cached = _pubs;
+    if (cached != null) return cached;
+    final m = <String, List<int>>{};
+    try {
+      final raw = await _kv.read(_pubsKey);
+      if (raw != null) {
+        for (final e in (jsonDecode(raw) as Map<String, dynamic>).entries) {
+          final k = b64uDecode(e.value as String);
+          if (k.length == 32) m[e.key] = k;
+        }
+      }
+    } catch (_) {} // rusak/tak terbaca → kosong; diambil ulang dari server
+    return _pubs = m;
+  }
+
+  /// Kunci publik untuk [kid]: peta lokal; tak dikenal → ambil dari server (sekali) lalu simpan di bawah kid hasil hitungan lokal.
+  Future<List<int>> _pubFor(String kid) async {
+    final pubs = await _loadPubs();
+    final known = pubs[kid];
+    if (known != null) return known;
     final j = await backend.request('/v1/offline/pubkey') as Json;
     if (j['alg'] != 'Ed25519') throw const LicenseException(LicenseFault.signature, 'alg pubkey');
     final raw = b64uDecode(j['public_key'] as String);
     if (raw.length != 32) throw const LicenseException(LicenseFault.signature, 'pubkey');
-    _pub = (kid: j['kid'] as String, raw: raw);
-    _meta['pub'] = {'kid': _pub!.kid, 'raw': b64uEncode(raw)};
-    return _pub!;
+    pubs[await keyIdOf(raw)] = raw;
+    try {
+      await _kv.write(_pubsKey, jsonEncode({for (final e in pubs.entries) e.key: b64uEncode(e.value)}));
+    } catch (_) {}
+    final found = pubs[kid];
+    if (found == null) throw const LicenseException(LicenseFault.kid);
+    return found;
   }
 
-  Future<LicensePayload> _verify(SignedLicense lic) async {
-    var pub = await _pubKey();
-    if (lic.kid != pub.kid) pub = await _pubKey(refresh: true); // kid tak dikenal → ambil ulang sekali
-    return verifySignature(lic, pub.raw);
-  }
+  Future<LicensePayload> _verify(SignedLicense lic) async => verifySignature(lic, await _pubFor(lic.kid));
 
   // ---- Unduh ----
   /// Unduh satu lagu/episode. Melempar [DownloadFailure] dengan pesan siap tampil.
@@ -220,28 +310,32 @@ class OfflineManager extends ChangeNotifier {
       step('device');
       String deviceId;
       try {
-        deviceId = await _ensureDevice();
+        deviceId = await _ensureDevice(userId);
       } on ApiError catch (e) {
         throw _fail(e);
       }
       Json lic;
-      var attempt = 0;
+      var polls = 0; // berapa kali server menjawab "sedang disiapkan"
+      var reregistered = false; // daftar ulang perangkat paling banyak sekali
       while (true) {
-        step(attempt == 0 ? 'license' : 'preparing');
+        step(polls == 0 ? 'license' : 'preparing');
         try {
           lic = await backend.request('/v1/offline/licenses', method: 'POST', body: {'device_id': deviceId, kind == 'track' ? 'track_id' : 'episode_id': id}) as Json;
         } on ApiError catch (e) {
-          if (e.code == 'device_not_found' && attempt == 0) {
-            await _forgetDevice(); // perangkat hilang di server → daftar ulang dengan kunci baru
-            attempt++;
-            if (attempt > 1) throw _fail(e);
-            deviceId = await _ensureDevice();
+          if (e.code == 'device_not_found' && !reregistered) {
+            reregistered = true;
+            await _forgetDevice(userId); // perangkat hilang di server → daftar ulang dengan kunci baru
+            try {
+              deviceId = await _ensureDevice(userId);
+            } on ApiError catch (e2) {
+              throw _fail(e2);
+            }
             continue;
           }
           throw _fail(e);
         }
         if (lic['status'] != 'preparing') break;
-        if (++attempt > maxPolls) throw const DownloadFailure('preparing', code: 'preparing_timeout');
+        if (++polls > maxPolls) throw const DownloadFailure('preparing', code: 'preparing_timeout');
         final secs = (lic['retry_after_s'] as num?)?.toInt() ?? 3;
         await Future<void>.delayed(Duration(milliseconds: (secs * 1000).clamp(0, pollCap.inMilliseconds)));
       }
@@ -263,7 +357,7 @@ class OfflineManager extends ChangeNotifier {
       if (await sha256OfFile(part) != payload.artifactSha256) throw const LicenseException(LicenseFault.hash, 'sha256 berkas');
 
       // Buka kunci & dekripsi uji sebelum diterima: header/ukuran valid dan CEK benar.
-      final cek = await unwrapCek(payload, await _key.pair());
+      final cek = await unwrapCek(payload, await _keyFor(userId).pair());
       final reader = await OflReader.open(part, cek);
       if (reader.plainSize != payload.plainSize) throw const LicenseException(LicenseFault.hash, 'plain_size');
       await reader.read(0, 1).drain<void>();
@@ -276,10 +370,11 @@ class OfflineManager extends ChangeNotifier {
         file: name, size: payload.artifactSize, license: signed, expiresAt: payload.expiresAt, recheckAt: payload.recheckAt, downloadedAt: clock.now,
         imageUrl: imageUrl, artistKey: artistKey, releaseId: releaseId,
       );
-      final old = [for (final r in _all) if (r.userId == userId && r.kind == kind && r.contentId == id && r.file != name) r];
+      // Unduh ulang: satu rekaman per konten (juga bila server mengembalikan license_id yang sama).
+      final old = [for (final r in _all) if ((r.userId == userId && r.kind == kind && r.contentId == id) || r.licenseId == rec.licenseId) r];
       _all = [for (final r in _all) if (!old.contains(r)) r, rec];
       for (final o in old) {
-        await st.deleteFile(o.file);
+        if (o.file != name) await st.deleteFile(o.file);
       }
       await _persist();
       return rec;
@@ -362,14 +457,15 @@ class OfflineManager extends ChangeNotifier {
     final r = find(kind, id);
     if (r == null) return null;
     clock.observe();
-    clock.ensureValid(r.expiresAt);
     final userId = backend.userId;
-    final deviceId = _deviceId ?? await _kv.read('ofl_device_id');
+    final deviceId = userId == null ? null : await _readDeviceId(userId);
     if (userId == null || deviceId == null) throw const LicenseException(LicenseFault.device);
-    final p = await verifySignature(r.license, (await _pubKey()).raw);
+    // Sumber kebenaran = payload bertanda tangan `p`; kolom di index.json (tak ditandatangani) hanya untuk tampilan.
+    final p = await _verify(r.license);
     checkBinding(p, userId: userId, deviceId: deviceId, kind: kind, contentId: id);
     if (p.licenseId != r.licenseId) throw const LicenseException(LicenseFault.content);
-    final cek = await unwrapCek(p, await _key.pair());
+    clock.ensureValid(p.expiresAt);
+    final cek = await unwrapCek(p, await _keyFor(userId).pair());
     final file = (await _st()).fileOf(r.file);
     if (!await file.exists()) {
       _all = [for (final x in _all) if (x.licenseId != r.licenseId) x];
@@ -379,8 +475,23 @@ class OfflineManager extends ChangeNotifier {
     }
     final reader = await OflReader.open(file, cek);
     await _persist();
-    return OflPlayback(r, reader);
+    return OflPlayback(r, reader, deviceId);
   }
+
+  /// Catat awal putar lokal di log persisten (dikirim belakangan lewat `POST /v1/events/offline-plays`; unggahan = tindak lanjut).
+  /// Mengembalikan pencatat lama dengar; null bila log gagal ditulis (putar tetap jalan).
+  Future<LocalPlayTracker?> beginPlay(OflPlayback pb) async {
+    try {
+      final log = await _pl();
+      final seq = await log.begin(deviceId: pb.deviceId, licenseId: pb.record.licenseId, kind: pb.record.kind, contentId: pb.record.contentId, startedAt: clock.now);
+      return LocalPlayTracker(log, pb.deviceId, seq);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Log putar lokal yang menunggu unggah.
+  Future<List<Map<String, dynamic>>> pendingPlays() async => (await _pl()).pending();
 
   /// Hasil unduhan siap diputar saat tak ada jaringan (tersedia & berlaku).
   bool canPlayOffline(String kind, String id) {

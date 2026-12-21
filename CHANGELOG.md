@@ -9,7 +9,13 @@ tag git `mobile-vX.Y.Z`. Kompatibel dengan API gateway RAVE `/v1`.
 ### Ditambahkan
 - Unduhan offline Premium, irisan pertama (#1, ADR-0004): unduh lagu dari menu titik tiga, berkas terenkripsi `RAVEOFL1` + lisensi
   bertanda tangan terikat akun & perangkat, daftar & hapus di Pustaka → Unduhan, putar dari berkas lokal saat server tak terjangkau.
-  Tersedia bila Super Admin menyalakan `download.enabled`.
+  Kunci ECDH perangkat (per akun) disimpan terenkripsi di flutter_secure_storage (kunci pembungkusnya di Android Keystore);
+  bukan kunci non-ekspor Keystore. Putar lokal dicatat di log persisten untuk laporan `offline-plays` (unggah menyusul).
+  Fitur mati kecuali build memakai `--dart-define=RAVE_OFFLINE=true` (default mati) dan Super Admin menyalakan `download.enabled`.
+
+### Keamanan
+- Build rilis melarang HTTP (`cleartextTrafficPermitted=false`, kecuali loopback untuk proxy pemutar); HTTP hanya di build debug.
+- Cadangan Android dimatikan (`allowBackup=false`, aturan ekstraksi data Android 12+) agar unduhan & kunci perangkat tak ikut restore.
 
 ## [0.4.3] - 2026-12-16
 

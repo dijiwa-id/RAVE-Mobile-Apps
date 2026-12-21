@@ -11,9 +11,11 @@ import '../core/api.dart';
 import '../core/i18n.dart';
 import '../core/models.dart' hide MediaItem;
 import '../core/settings.dart';
+import '../offline/gate.dart';
 import '../offline/license.dart' show LicenseException;
 import '../offline/manager.dart';
 import '../offline/ofl_audio_source.dart';
+import '../offline/play_log.dart' show LocalPlayTracker;
 import 'audio_fx.dart';
 
 /// Item yang bisa diputar: lagu atau episode podcast.
@@ -85,6 +87,17 @@ class Player extends ChangeNotifier {
 
   /// Item aktif diputar dari berkas unduhan terenkripsi (tanpa sesi server).
   bool localPlayback = false;
+
+  /// Pencatat putar lokal (log persisten untuk laporan `offline-plays`); aktif selama [localPlayback].
+  LocalPlayTracker? _localPlay;
+
+  Future<void> _endLocalPlay() async {
+    final t = _localPlay;
+    _localPlay = null;
+    try {
+      await t?.finish();
+    } catch (_) {}
+  }
 
   /// Pemutar utama. Bukan `final`: bila efek audio (equalizer/loudness) gagal dibuat di perangkat, pemutar
   /// dibuat ulang tanpa efek (lihat [_dropFx]) — pemutaran tidak boleh rusak karena equalizer.
@@ -428,7 +441,11 @@ class Player extends ChangeNotifier {
     _subs.add(audio.playerStateStream.listen((st) {
       final b = st.processingState == ProcessingState.loading || st.processingState == ProcessingState.buffering;
       if (b != buffering) buffering = b;
-      if (st.processingState == ProcessingState.completed) unawaited(_onCompleted());
+      _localPlay?.setPlaying(st.playing && st.processingState != ProcessingState.completed);
+      if (st.processingState == ProcessingState.completed) {
+        unawaited(_endLocalPlay());
+        unawaited(_onCompleted());
+      }
       _publishState();
       notifyListeners();
     }));
@@ -549,6 +566,7 @@ class Player extends ChangeNotifier {
   Future<void> _loadInner(Playable item, {required Duration resume, required bool autoplay}) async {
     final gen = ++_loadGen;
     final fresh = resume == Duration.zero;
+    unawaited(_endLocalPlay());
     _previewHandled = false;
     if (fresh) {
       _recoveries = 0;
@@ -599,13 +617,16 @@ class Player extends ChangeNotifier {
   /// (berhasil atau galat lisensi ditampilkan); false bila tidak ada unduhan (galat jaringan biasa).
   Future<bool> _loadLocal(Playable item, Duration resume, bool autoplay, int gen) async {
     final off = offline;
-    if (off == null || !off.has(item.kind, item.id)) return false;
+    if (!OfflineGate.enabled || off == null || !off.has(item.kind, item.id)) return false;
     try {
       final pb = await off.open(item.kind, item.id);
       if (pb == null) return false;
       if (gen != _loadGen) return true;
       await _setSource(OflAudioSource(pb.reader), resume);
+      if (gen != _loadGen) return true;
       localPlayback = true;
+      _localPlay = await off.beginPlay(pb);
+      _localPlay?.setPlaying(audio.playing);
       buffering = false;
       _publishItem();
       if (autoplay) {
@@ -931,6 +952,7 @@ class _Handler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> stop() async {
     p._focusPaused = false;
+    await p._endLocalPlay();
     await p.flush();
     await p.audio.stop();
     return super.stop();

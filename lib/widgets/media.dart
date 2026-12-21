@@ -8,6 +8,7 @@ import '../core/theme.dart';
 import '../player/player.dart';
 import '../screens/routes.dart';
 import 'common.dart';
+import '../offline/gate.dart';
 import 'downloads.dart';
 import 'feedback.dart';
 import 'motion.dart';
@@ -427,7 +428,7 @@ void showTrackMenu(BuildContext context, Track t) {
           }),
           item(Icons.person_rounded, s.goArtist, () => openItem(context, 'artist', t.artist.slug)),
           if (t.releaseId.isNotEmpty) item(Icons.album_rounded, s.goAlbum, () => openItem(context, 'release', t.releaseId)),
-          if (app.api.authed) item(app.offline.has('track', t.id) ? Icons.download_done_rounded : Icons.download_rounded, app.offline.has('track', t.id) ? s.dlRemove : s.dlDownload, () => toggleTrackDownload(context, t)),
+          if (OfflineGate.enabled && app.api.authed) item(app.offline.has('track', t.id) ? Icons.download_done_rounded : Icons.download_rounded, app.offline.has('track', t.id) ? s.dlRemove : s.dlDownload, () => toggleTrackDownload(context, t)),
           if (shareEnabled(app)) item(shareIcon, s.share, () => showShareSheet(context, trackId: t.id, title: t.title, artist: t.artist.name, cover: t.coverUrl)),
           const SizedBox(height: 8),
         ]),

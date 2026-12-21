@@ -3,6 +3,16 @@ import 'dart:io';
 
 import 'license.dart' show SignedLicense;
 
+final _uuidRe = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+final _oflNameRe = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\.rofl$');
+final _partNameRe = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\.part$');
+
+bool isUuid(String s) => _uuidRe.hasMatch(s);
+
+/// Nama berkas unduhan yang sah: `<uuid>.rofl`. Indeks bisa diubah pihak lain, jadi nama tak boleh dipercaya apa adanya
+/// (path traversal, berkas lain di folder).
+bool isOflFileName(String s) => _oflNameRe.hasMatch(s);
+
 /// Satu unduhan di perangkat: metadata tampilan + lisensi bertanda tangan + berkas terenkripsi. Tanpa CEK polos.
 class DownloadRecord {
   const DownloadRecord({
@@ -25,7 +35,13 @@ class DownloadRecord {
         'image_url': imageUrl, 'artist_key': artistKey, 'release_id': releaseId,
       };
 
-  factory DownloadRecord.fromJson(Map<String, dynamic> j) => DownloadRecord(
+  factory DownloadRecord.fromJson(Map<String, dynamic> j) {
+    final id = j['license_id'], file = j['file'];
+    if (id is! String || !isUuid(id) || file is! String || !isOflFileName(file)) throw const FormatException('license_id/file tidak sah');
+    return DownloadRecord._parse(j);
+  }
+
+  factory DownloadRecord._parse(Map<String, dynamic> j) => DownloadRecord(
         licenseId: j['license_id'] as String, userId: j['user_id'] as String, kind: j['kind'] as String, contentId: j['content_id'] as String,
         title: j['title'] as String, subtitle: j['subtitle'] as String, durationMs: (j['duration_ms'] as num).toInt(), file: j['file'] as String,
         size: (j['size'] as num).toInt(), license: SignedLicense.fromJson(j['license'] as Map<String, dynamic>),
@@ -41,7 +57,12 @@ class DownloadStore {
   DownloadStore(this.dir);
   final Directory dir;
   File get _index => File('${dir.path}/index.json');
-  File fileOf(String name) => File('${dir.path}/$name');
+
+  /// Hanya `<uuid>.rofl` / `<uuid>.part`; nama lain ditolak (tak ada pemisah path).
+  File fileOf(String name) {
+    if (!_oflNameRe.hasMatch(name) && !_partNameRe.hasMatch(name)) throw ArgumentError.value(name, 'name', 'nama berkas tidak sah');
+    return File('${dir.path}/$name');
+  }
 
   Future<({List<DownloadRecord> records, Map<String, dynamic>? clock})> _read() async {
     try {
@@ -70,6 +91,7 @@ class DownloadStore {
   }
 
   Future<void> deleteFile(String name) async {
+    if (!_oflNameRe.hasMatch(name) && !_partNameRe.hasMatch(name)) return;
     try {
       final f = fileOf(name);
       if (await f.exists()) await f.delete();
@@ -81,6 +103,13 @@ class DownloadStore {
     if (!await dir.exists()) return 0;
     final names = {for (final r in keep) r.file};
     var n = 0;
+    final tmp = File('${_index.path}.tmp'); // sisa tulis indeks yang terputus
+    if (await tmp.exists()) {
+      try {
+        await tmp.delete();
+        n++;
+      } catch (_) {}
+    }
     await for (final e in dir.list()) {
       if (e is! File) continue;
       final name = e.uri.pathSegments.last;

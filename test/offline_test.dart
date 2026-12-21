@@ -8,9 +8,11 @@ import 'package:http/http.dart' as http;
 import 'package:rave_mobile/core/api.dart';
 import 'package:rave_mobile/offline/device_key.dart';
 import 'package:rave_mobile/offline/ecdh.dart';
+import 'package:rave_mobile/offline/gate.dart';
 import 'package:rave_mobile/offline/license.dart';
 import 'package:rave_mobile/offline/manager.dart';
 import 'package:rave_mobile/offline/ofl.dart';
+import 'package:rave_mobile/offline/play_log.dart';
 import 'package:rave_mobile/offline/store.dart';
 
 /// Vektor uji dibuat dari kode server sungguhan (`packages/service-kit/src/offline.ts`: createOflEncryptor, wrapCek,
@@ -63,10 +65,12 @@ class FakeBackend implements OfflineBackend {
   }
 }
 
-Future<OfflineManager> manager(Directory dir, FakeBackend be, {OfflineClock? clock}) async {
-  final kv = MemoryKv()
-    ..map['ofl_device_key'] = jsonEncode({'d': vec['d'], 'x': vec['x'], 'y': vec['y']})
-    ..map['ofl_device_id'] = device;
+MemoryKv seededKv([String u = user]) => MemoryKv()
+  ..map[deviceKeyKey(u)] = jsonEncode({'d': vec['d'], 'x': vec['x'], 'y': vec['y']})
+  ..map[deviceIdKey(u)] = device;
+
+Future<OfflineManager> manager(Directory dir, FakeBackend be, {OfflineClock? clock, MemoryKv? kv0}) async {
+  final kv = kv0 ?? seededKv();
   final m = OfflineManager(be, dir: () async => dir, kv: kv, clock: clock, pollCap: const Duration(milliseconds: 1));
   await m.init();
   return m;
@@ -268,6 +272,190 @@ void main() {
     });
   });
 
+  group('keamanan unduhan (review #1)', () {
+    late Directory tmp;
+    setUp(() => tmp = Directory.systemTemp.createTempSync('ofs'));
+    tearDown(() => tmp.deleteSync(recursive: true));
+
+    test('A1: expires_at di index.json diubah ke masa depan → open() tetap menolak (payload bertanda tangan menang)', () async {
+      final m = await manager(tmp, FakeBackend());
+      await dl(m);
+      final f = File('${tmp.path}/index.json');
+      final j = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
+      for (final r in j['records'] as List) {
+        (r as Map<String, dynamic>)['expires_at'] = '2200-01-01T00:00:00.000Z';
+      }
+      f.writeAsStringSync(jsonEncode(j));
+      final m2 = await manager(tmp, FakeBackend(), clock: OfflineClock(now: () => DateTime.utc(2100, 1, 1)));
+      expect(m2.records, hasLength(1));
+      await expectLater(m2.open('track', track), throwsA(isA<LicenseException>().having((e) => e.fault, 'f', LicenseFault.expired)));
+    });
+
+    test('A2: ganti akun tanpa restart tidak menyentuh id/kunci akun A; sinkron akun membuang unduhan A', () async {
+      final kv = seededKv();
+      final be = FakeBackend();
+      final m = await manager(tmp, be, kv0: kv);
+      final rec = await dl(m);
+      final keyBefore = kv.map[deviceKeyKey(user)], idBefore = kv.map[deviceIdKey(user)];
+      be.userId = 'orang-lain';
+      await expectLater(dl(m), throwsA(isA<DownloadFailure>())); // device baru B terdaftar, lisensi fixture milik A ditolak
+      expect(kv.map[deviceKeyKey(user)], keyBefore);
+      expect(kv.map[deviceIdKey(user)], idBefore);
+      expect(kv.map[deviceKeyKey('orang-lain')], isNotNull);
+      expect(File('${tmp.path}/${rec.file}').existsSync(), isTrue); // belum disinkronkan: unduhan A utuh
+      be.userId = user;
+      expect(await m.open('track', track), isNotNull);
+      be.userId = 'orang-lain';
+      await m.syncAccount();
+      expect(m.records, isEmpty);
+      expect(File('${tmp.path}/${rec.file}').existsSync(), isFalse);
+      expect(kv.map[deviceKeyKey(user)], keyBefore);
+    });
+
+    test('A2: kunci/id global format lama dibuang bersih beserta unduhan', () async {
+      final m0 = await manager(tmp, FakeBackend());
+      final rec = await dl(m0);
+      final kv = MemoryKv()..map['ofl_device_id'] = 'x'..map['ofl_device_key'] = 'y';
+      final m = await manager(tmp, FakeBackend(), kv0: kv);
+      expect(kv.map.containsKey('ofl_device_id'), isFalse);
+      expect(kv.map.containsKey('ofl_device_key'), isFalse);
+      expect(m.records, isEmpty);
+      expect(File('${tmp.path}/${rec.file}').existsSync(), isFalse);
+    });
+
+    test('A2: kunci dibuat ulang → id perangkat dihapus & unduhan terikat kunci lama dibuang', () async {
+      final kv = seededKv();
+      final m = await manager(tmp, FakeBackend(), kv0: kv);
+      final rec = await dl(m);
+      kv.map.remove(deviceKeyKey(user)); // mis. kunci hilang setelah restore
+      final m2 = await manager(tmp, FakeBackend(), kv0: kv);
+      await expectLater(m2.open('track', track), throwsA(isA<LicenseException>()));
+      expect(kv.map[deviceIdKey(user)], isNull);
+      expect(m2.records, isEmpty);
+      expect(File('${tmp.path}/${rec.file}').existsSync(), isFalse);
+    });
+
+    test('C3: galat baca SecureKv (PlatformException) → reset id/kunci & hapus unduhan bersih', () async {
+      final kv = _ThrowingKv();
+      kv.map.addAll(seededKv().map);
+      final m = await manager(tmp, FakeBackend(), kv0: kv);
+      final rec = await dl(m);
+      kv.broken = true;
+      final m2 = await manager(tmp, FakeBackend(), kv0: kv);
+      await expectLater(m2.open('track', track), throwsA(isA<LicenseException>()));
+      kv.broken = false;
+      expect(m2.records, isEmpty);
+      expect(File('${tmp.path}/${rec.file}').existsSync(), isFalse);
+      expect(kv.map[deviceIdKey(user)], isNull);
+    });
+
+    test('A3: license_id / nama berkas tidak sah di indeks dibuang; fileOf menolak path traversal', () async {
+      final m = await manager(tmp, FakeBackend());
+      await dl(m);
+      final f = File('${tmp.path}/index.json');
+      final j = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
+      final good = (j['records'] as List).first as Map<String, dynamic>;
+      j['records'] = [
+        {...good, 'file': '../../x.rofl'},
+        {...good, 'license_id': 'bukan-uuid'},
+        {...good, 'file': 'index.json'},
+        good,
+      ];
+      f.writeAsStringSync(jsonEncode(j));
+      final m2 = await manager(tmp, FakeBackend());
+      expect(m2.records, hasLength(1));
+      expect(() => DownloadStore(tmp).fileOf('../x.rofl'), throwsArgumentError);
+      expect(() => DownloadStore(tmp).fileOf('a/b.rofl'), throwsArgumentError);
+    });
+
+    test('A3: kunci publik disimpan sebagai peta kid→kunci di SecureKv (bukan index.json) dan dipakai tanpa jaringan', () async {
+      final kv = seededKv();
+      final be = FakeBackend();
+      final m = await manager(tmp, be, kv0: kv);
+      await dl(m);
+      final map = jsonDecode(kv.map['ofl_pub_keys']!) as Map<String, dynamic>;
+      expect(map.keys.single, vec['license']['kid']);
+      expect(File('${tmp.path}/index.json').readAsStringSync().contains('"pub"'), isFalse);
+      final be2 = FakeBackend();
+      final m2 = await manager(tmp, be2, kv0: kv);
+      expect(await m2.open('track', track), isNotNull);
+      expect(be2.calls.where((c) => c.contains('pubkey')), isEmpty);
+    });
+
+    test('A3: unduh ulang license_id sama → satu rekaman; polling 202 + device_not_found tidak saling mengganggu', () async {
+      final m = await manager(tmp, FakeBackend(preparingFirst: 2));
+      await dl(m);
+      await dl(m);
+      expect(m.records, hasLength(1));
+      expect(tmp.listSync().whereType<File>().where((f) => f.path.endsWith('.rofl')), hasLength(1));
+      final be = _DeviceGoneOnce(preparing: 1);
+      final m2 = await manager(Directory.systemTemp.createTempSync('ofs2'), be);
+      // kunci baru → CEK fixture tak terbuka (wajar); yang diuji: daftar ulang tepat sekali, lisensi diminta ulang sekali
+      await expectLater(dl(m2), throwsA(isA<DownloadFailure>().having((e) => e.code, 'code', 'license_key')));
+      expect(be.calls.where((c) => c == 'POST /v1/me/devices'), hasLength(1));
+      expect(be.calls.where((c) => c == 'POST /v1/offline/licenses'), hasLength(2));
+    });
+
+    test('kecil: sweep menyapu index.json.tmp', () async {
+      File('${tmp.path}/index.json.tmp').writeAsStringSync('{');
+      await manager(tmp, FakeBackend());
+      expect(File('${tmp.path}/index.json.tmp').existsSync(), isFalse);
+    });
+
+    test('C1c: putar lokal dicatat persisten (seq monoton per perangkat, format offline-plays) dan bertahan restart', () async {
+      final m = await manager(tmp, FakeBackend());
+      await dl(m);
+      final pb = (await m.open('track', track))!;
+      final t1 = (await m.beginPlay(pb))!;
+      t1.setPlaying(true);
+      await t1.finish();
+      final t2 = (await m.beginPlay(pb))!;
+      expect((t1.seq, t2.seq), (0, 1));
+      final m2 = await manager(tmp, FakeBackend());
+      final p = await m2.pendingPlays();
+      expect(p, hasLength(2));
+      expect(p[0], {
+        'device_id': device, 'seq': 0, 'license_id': 'aaaaaaaa-0000-0000-0000-000000000001', 'track_id': track,
+        'started_at': p[0]['started_at'], 'played_ms': p[0]['played_ms'],
+      });
+      expect(DateTime.parse(p[0]['started_at'] as String).isUtc, isTrue);
+      final t3 = (await m2.beginPlay(await m2.open('track', track) as OflPlayback))!;
+      expect(t3.seq, 2); // tidak pernah dipakai ulang setelah restart
+    });
+  });
+
+  group('PlayLog / pencatat', () {
+    test('played_ms hanya menghitung waktu playing, dipangkas, dan dibatasi umur entri', () async {
+      final tmp = Directory.systemTemp.createTempSync('opl');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      var now = DateTime.utc(2026, 12, 21, 10);
+      final log = PlayLog(tmp, now: () => now);
+      final seq = await log.begin(deviceId: 'd', licenseId: 'l', kind: 'episode', contentId: 'e');
+      final t = LocalPlayTracker(log, 'd', seq, now: () => now, every: const Duration(days: 1));
+      t.setPlaying(true);
+      now = now.add(const Duration(seconds: 40));
+      t.setPlaying(false);
+      now = now.add(const Duration(minutes: 5)); // jeda tak dihitung
+      t.setPlaying(true);
+      now = now.add(const Duration(seconds: 20));
+      await t.finish();
+      final p = (await log.pending()).single;
+      expect(p['played_ms'], 60000);
+      expect(p['episode_id'], 'e');
+      expect(p.containsKey('track_id'), isFalse);
+      now = now.add(const Duration(days: 36));
+      await log.begin(deviceId: 'd', licenseId: 'l', kind: 'track', contentId: 't');
+      expect(await log.pending(), hasLength(1)); // entri > 35 hari dibuang
+    });
+  });
+
+  test('gerbang RAVE_OFFLINE: default mati; bisa dinyalakan untuk uji', () {
+    addTearDown(OfflineGate.debugReset);
+    expect(OfflineGate.enabled, isFalse);
+    OfflineGate.debugEnabled = true;
+    expect(OfflineGate.enabled, isTrue);
+  });
+
   test('ECDH P-256 pointycastle: kedua sisi menurunkan rahasia sama; titik di luar kurva ditolak', () {
     final a = generateP256(), b = generateP256();
     expect(ecdhP256(a.d, [4, ...b.x, ...b.y]), ecdhP256(b.d, [4, ...a.x, ...a.y]));
@@ -277,12 +465,12 @@ void main() {
 
   test('kunci perangkat: dibuat sekali, dipulihkan dari penyimpanan, titik publik 65 byte', () async {
     final kv = MemoryKv();
-    final a = DeviceKey(kv);
+    final a = DeviceKey(kv, 'u1');
     final pub = b64uDecode(await a.publicKeyB64u());
     expect((pub.length, pub[0]), (65, 4));
-    expect(await DeviceKey(kv).publicKeyB64u(), b64uEncode(pub));
+    expect(await DeviceKey(kv, 'u1').publicKeyB64u(), b64uEncode(pub));
     await a.reset();
-    expect(await DeviceKey(kv).publicKeyB64u(), isNot(b64uEncode(pub)));
+    expect(await DeviceKey(kv, 'u1').publicKeyB64u(), isNot(b64uEncode(pub)));
   });
 }
 
@@ -298,6 +486,28 @@ class _Failing extends FakeBackend {
   @override
   Future<dynamic> request(String path, {String method = 'GET', Object? body}) async {
     if (path == '/v1/offline/licenses') throw ApiError(409, 'Perangkat penuh', {'code': 'device_limit'});
+    return super.request(path, method: method, body: body);
+  }
+}
+
+class _ThrowingKv extends MemoryKv {
+  bool broken = false;
+  @override
+  Future<String?> read(String key) async {
+    if (broken) throw StateError('PlatformException: keystore');
+    return super.read(key);
+  }
+}
+
+class _DeviceGoneOnce extends FakeBackend {
+  _DeviceGoneOnce({int preparing = 0}) : super(preparingFirst: preparing);
+  bool gone = false;
+  @override
+  Future<dynamic> request(String path, {String method = 'GET', Object? body}) async {
+    if (path == '/v1/offline/licenses' && !gone) {
+      gone = true;
+      throw ApiError(404, 'Perangkat tidak ada', {'code': 'device_not_found'});
+    }
     return super.request(path, method: method, body: body);
   }
 }

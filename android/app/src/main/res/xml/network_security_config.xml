@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- BUILD UJI INTERNAL v0.1: HTTP diizinkan agar aplikasi bisa diuji terhadap server RAVE lokal (emulator 10.0.2.2,
-     IP LAN komputer dari ponsel). SEBELUM RILIS Play Store: ubah base-config menjadi cleartextTrafficPermitted="false"
-     dan pakai server HTTPS (lihat README → Rilis). -->
+<!-- Build rilis/uji: HTTP dilarang (HTTPS saja). Pengecualian hanya loopback: just_audio memutar sumber kustom
+     (unduhan offline terdekripsi) lewat proxy 127.0.0.1. Build debug memakai berkas src/debug/res/xml dengan HTTP terbuka
+     agar bisa menjangkau server dev (emulator 10.0.2.2, IP LAN). -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true"/>
+    <base-config cleartextTrafficPermitted="false"/>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
 </network-security-config>

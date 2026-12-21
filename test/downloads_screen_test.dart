@@ -5,9 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:rave_mobile/core/api.dart';
 import 'package:rave_mobile/core/app_state.dart';
+import 'package:rave_mobile/core/models.dart' show Me;
 import 'package:rave_mobile/core/settings.dart';
 import 'package:rave_mobile/core/theme.dart';
 import 'package:rave_mobile/offline/device_key.dart';
+import 'package:rave_mobile/offline/gate.dart';
+import 'package:rave_mobile/screens/library.dart';
 import 'package:rave_mobile/offline/license.dart';
 import 'package:rave_mobile/offline/manager.dart';
 import 'package:rave_mobile/offline/store.dart';
@@ -27,9 +30,11 @@ class _Backend implements OfflineBackend {
   Future<http.StreamedResponse> fetch(String url) => throw const OfflineError();
 }
 
+String _uuid(String id) => '${id.codeUnitAt(0).toRadixString(16).padLeft(8, '0')}-0000-0000-0000-000000000000';
+
 DownloadRecord _rec(String id, DateTime exp, {int size = 3 * 1024 * 1024}) => DownloadRecord(
-      licenseId: 'lic-$id', userId: 'u1', kind: 'track', contentId: id, title: 'Lagu Panjang Sekali Judulnya Untuk Uji Luapan Teks $id',
-      subtitle: 'Artis Dengan Nama Yang Sangat Panjang Juga', durationMs: 200000, file: 'lic-$id.rofl', size: size,
+      licenseId: _uuid(id), userId: 'u1', kind: 'track', contentId: id, title: 'Lagu Panjang Sekali Judulnya Untuk Uji Luapan Teks $id',
+      subtitle: 'Artis Dengan Nama Yang Sangat Panjang Juga', durationMs: 200000, file: '${_uuid(id)}.rofl', size: size,
       license: const SignedLicense(alg: 'Ed25519', kid: 'k', payload: 'p', sig: 's'), expiresAt: exp, recheckAt: exp, downloadedAt: DateTime.utc(2026, 12, 20),
     );
 
@@ -59,6 +64,7 @@ Future<void> _pump(WidgetTester t, AppState app, {double width = 360}) async {
 
 void main() {
   setUp(() => RaveMotion.infinite = false);
+  tearDown(OfflineGate.debugReset);
 
   testWidgets('kosong: ajakan mengunduh (ID)', (t) async {
     await _pump(t, await _app(t));
@@ -100,4 +106,18 @@ void main() {
     expect(find.textContaining('dari perangkat ini?'), findsNothing);
     expect(app.offline.records, isEmpty); // penghapusan berkas & indeks diuji lengkap di offline_test.dart
   });
+
+  for (final on in [false, true]) {
+    testWidgets('gerbang RAVE_OFFLINE=$on: tombol Unduhan di Pustaka ${on ? 'tampil' : 'tersembunyi'}', (t) async {
+      OfflineGate.debugEnabled = on;
+      final app = await _app(t);
+      app.api.user = const Me(id: 'u1', email: 'a@b.c', displayName: 'A');
+      t.view.physicalSize = const Size(360 * 3, 800 * 3);
+      t.view.devicePixelRatio = 3;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(App(state: app, child: MaterialApp(theme: Rave.dark, home: const LibraryScreen())));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.byTooltip('Unduhan'), on ? findsOneWidget : findsNothing);
+    });
+  }
 }

@@ -5,6 +5,7 @@ import 'package:cryptography/cryptography.dart';
 
 import 'ecdh.dart';
 import 'ofl.dart';
+import 'store.dart' show isUuid;
 
 Uint8List b64uDecode(String s) {
   final t = s.replaceAll('-', '+').replaceAll('_', '/');
@@ -42,8 +43,10 @@ class LicensePayload {
       if ((track == null) == (episode == null)) throw const LicenseException(LicenseFault.shape, 'konten');
       final a = j['artifact'] as Map<String, dynamic>, k = j['key'] as Map<String, dynamic>;
       if (a['format'] != 'RAVEOFL1') throw const LicenseException(LicenseFault.shape, 'format');
+      final licenseId = j['license_id'] as String;
+      if (!isUuid(licenseId)) throw const LicenseException(LicenseFault.shape, 'license_id');
       return LicensePayload(
-        licenseId: j['license_id'] as String,
+        licenseId: licenseId,
         userId: j['user_id'] as String,
         deviceId: j['device_id'] as String,
         kind: track != null ? 'track' : 'episode',

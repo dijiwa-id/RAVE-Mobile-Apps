@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
+import '../offline/gate.dart';
 import '../offline/manager.dart';
 import '../player/player.dart';
 import 'api.dart';
@@ -12,6 +15,10 @@ import 'settings.dart';
 class AppState {
   AppState(this.settings, this.api, this.player, this.likes, [OfflineManager? offline]) : offline = offline ?? OfflineManager(ApiBackend(api)) {
     player.offline ??= this.offline;
+    // Masuk/ganti akun tanpa restart: buang unduhan akun lain (ADR-0004 §Kewajiban klien).
+    api.addListener(() {
+      if (OfflineGate.enabled) unawaited(this.offline.syncAccount().catchError((Object _) {}));
+    });
   }
   final OfflineManager offline;
   final Settings settings;
