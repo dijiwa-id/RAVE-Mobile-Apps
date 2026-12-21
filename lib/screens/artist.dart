@@ -252,7 +252,7 @@ class _Header extends StatelessWidget {
                   ),
               ]),
               const SizedBox(height: 10),
-              Text(a.name.toUpperCase(), maxLines: 2, overflow: TextOverflow.ellipsis, style: Rave.poster(a.name.length > 14 ? 48 : 64)),
+              FitTitle(a.name, size: 64, minSize: 36, maxLines: 2),
               const SizedBox(height: 6),
               Text('${s.listeners(fmtCompact(a.monthlyListeners, app.settings.locale))} · ${s.followers(fmtCompact(a.followers, app.settings.locale))}',
                   style: Rave.body(size: 13, color: Rave.paper.withValues(alpha: 0.85))),

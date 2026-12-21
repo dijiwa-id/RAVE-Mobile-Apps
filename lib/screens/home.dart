@@ -131,14 +131,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 22),
                   Eyebrow('RAVE · ${app.api.authed ? s.home : s.guest}', color: rc.accent),
                   const SizedBox(height: 6),
-                  Text.rich(
-                    TextSpan(children: [
-                      TextSpan(text: '${s.greeting(DateTime.now().hour)}${name == null || name.isEmpty ? '' : ', $name'}'.toUpperCase()),
-                      // Badge Verified di samping nama (hanya akun terverifikasi).
-                      if (name != null && name.isNotEmpty && (app.api.user?.verified ?? false))
-                        const WidgetSpan(alignment: PlaceholderAlignment.middle, child: Padding(padding: EdgeInsets.only(left: 8), child: VerifiedBadge(size: 28))),
-                    ]),
-                    style: Rave.poster(40),
+                  // Satu baris: mengecil sampai 26 lalu elipsis (nama panjang), badge Verified ikut dihitung.
+                  FitTitle(
+                    '${s.greeting(DateTime.now().hour)}${name == null || name.isEmpty ? '' : ', $name'}',
+                    size: 40,
+                    minSize: 26,
+                    trailing: name != null && name.isNotEmpty && (app.api.user?.verified ?? false) ? const Padding(padding: EdgeInsets.only(left: 8), child: VerifiedBadge(size: 28)) : null,
+                    trailingWidth: 36,
                   ),
                   if (!app.api.authed) ...[
                     const SizedBox(height: 10),
@@ -251,7 +250,7 @@ Future<void> showGuestMenu(BuildContext context) {
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(sheet).bottom),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(s.settings.toUpperCase(), style: Rave.poster(28)),
+          FitTitle(s.settings, size: 28, minSize: 20),
           const SizedBox(height: 6),
           Text(s.guestBody, style: Rave.body(size: 13, color: sheet.rc.muted)),
           const SizedBox(height: 14),

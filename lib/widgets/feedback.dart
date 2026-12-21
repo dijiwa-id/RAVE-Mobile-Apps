@@ -359,7 +359,7 @@ class _ConfirmPanel extends StatelessWidget {
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text(kicker.toUpperCase(), style: Rave.label(size: 10, color: danger ? (rc.isLight ? Rave.berry : const Color(0xFFFF8F8F)) : rc.accent)),
                             const SizedBox(height: 4),
-                            Text(title.toUpperCase(), style: Rave.poster(28)),
+                            FitTitle(title, size: 28, minSize: 20),
                           ]),
                         ),
                         IconButton(

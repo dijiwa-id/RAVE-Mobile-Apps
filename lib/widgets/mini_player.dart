@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
 import '../core/theme.dart';
+import '../offline/gate.dart';
 import '../player/player.dart';
 import '../screens/now_playing.dart';
 import 'common.dart';
@@ -61,7 +62,13 @@ class MiniPlayer extends StatelessWidget {
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(c.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Rave.body(weight: FontWeight.w700, color: deck.text)),
-                        Text(p.error ?? c.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: Rave.body(size: 12.5, color: p.error != null ? deck.accent : deck.muted)),
+                        Row(children: [
+                          if (OfflineGate.enabled && p.localPlayback && p.error == null) ...[
+                            Icon(Icons.download_done_rounded, size: 13, color: deck.accent, semanticLabel: s.dlOffline),
+                            const SizedBox(width: 4),
+                          ],
+                          Flexible(child: Text(p.error ?? c.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: Rave.body(size: 12.5, color: p.error != null ? deck.accent : deck.muted))),
+                        ]),
                       ]),
                     ),
                     if (app.api.authed && c.kind == 'track')

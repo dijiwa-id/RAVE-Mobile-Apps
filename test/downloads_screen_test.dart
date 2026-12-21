@@ -117,7 +117,7 @@ void main() {
       addTearDown(t.view.reset);
       await t.pumpWidget(App(state: app, child: MaterialApp(theme: Rave.dark, home: const LibraryScreen())));
       await t.pump(const Duration(milliseconds: 300));
-      expect(find.byTooltip('Unduhan'), on ? findsOneWidget : findsNothing);
+      expect(find.byKey(const ValueKey('lib-downloads')), on ? findsOneWidget : findsNothing); // baris "Terunduh" menggantikan ikon header
     });
   }
 }

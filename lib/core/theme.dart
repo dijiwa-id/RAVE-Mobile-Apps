@@ -125,10 +125,13 @@ abstract final class Rave {
       ),
       textSelectionTheme: isLight ? const TextSelectionThemeData(cursorColor: purple, selectionHandleColor: purple, selectionColor: Color(0x405B2A6E)) : null,
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: paper,
-        contentTextStyle: body(weight: FontWeight.w600, color: ink),
+        // Gelap: panel gelap bertepi mustard (senada kartu/toast), bukan kotak putih menutupi konten. Terang: kertas + tinta.
+        backgroundColor: isLight ? paper : c.card,
+        contentTextStyle: body(weight: FontWeight.w600, color: isLight ? ink : c.text),
+        actionTextColor: c.accent,
+        closeIconColor: isLight ? ink : c.text,
         behavior: SnackBarBehavior.floating,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero, side: BorderSide(color: ink, width: 2)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero, side: BorderSide(color: isLight ? ink : mustard, width: 2)),
       ),
       bottomSheetTheme: BottomSheetThemeData(backgroundColor: c.sheet, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero)),
       progressIndicatorTheme: isLight ? const ProgressIndicatorThemeData(color: purple) : null,

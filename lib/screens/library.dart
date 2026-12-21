@@ -36,19 +36,33 @@ class _LibraryScreenState extends State<LibraryScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
             child: Row(children: [
-              SizedBox(
-                width: 36,
-                height: 36,
-                child: Stack(clipBehavior: Clip.none, children: [
-                  Cover(app.api.user?.avatarUrl, size: 34, round: true),
-                  if (app.api.user?.verified ?? false) const Positioned(right: -3, bottom: -3, child: VerifiedBadge(size: 15)),
-                ]),
+              // Avatar = pintu ke Pengaturan/profil (menggantikan ikon gerigi ganda); tamu: hanya hiasan.
+              Semantics(
+                button: app.api.authed,
+                label: app.api.authed ? s.settings : null,
+                child: InkResponse(
+                  key: const ValueKey('lib-avatar'),
+                  onTap: app.api.authed ? () => openItem(context, 'settings', '') : null,
+                  radius: 28,
+                  child: SizedBox(
+                    width: Rave.tap,
+                    height: Rave.tap,
+                    child: Center(
+                      child: SizedBox(
+                        width: 36,
+                        height: 36,
+                        child: Stack(clipBehavior: Clip.none, children: [
+                          Cover(app.api.user?.avatarUrl, size: 34, round: true),
+                          if (app.api.user?.verified ?? false) const Positioned(right: -3, bottom: -3, child: VerifiedBadge(size: 15)),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              const SizedBox(width: 12),
-              Expanded(child: Text(s.yourLibrary.toUpperCase(), style: Rave.poster(34))),
+              const SizedBox(width: 4),
+              Expanded(child: FitTitle(s.yourLibrary, size: 34, minSize: 22)),
               IconButton(tooltip: s.createPlaylist, onPressed: () => showCreateSheet(context), icon: const Icon(Icons.add_rounded, size: 28)),
-              if (OfflineGate.enabled && app.api.authed) IconButton(tooltip: s.downloads, onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DownloadsScreen())), icon: const Icon(Icons.download_done_rounded)),
-              if (app.api.authed) IconButton(tooltip: s.settings, onPressed: () => openItem(context, 'settings', ''), icon: const Icon(Icons.settings_outlined)),
             ]),
           ),
           RaveChoiceChips<String>(
@@ -60,6 +74,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               (value: 'albums', label: s.albums, icon: Icons.album_rounded, dot: false),
             ],
           ),
+          if (OfflineGate.enabled && app.api.authed) const _DownloadsEntry(),
           if (!app.api.authed)
             Expanded(
               child: Center(
@@ -68,7 +83,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Icon(Icons.library_music_rounded, size: 56, color: context.rc.accent),
                     const SizedBox(height: 16),
-                    Text(s.guestTitle.toUpperCase(), textAlign: TextAlign.center, style: Rave.poster(32)),
+                    FitTitle(s.guestTitle, size: 32, minSize: 22, textAlign: TextAlign.center),
                     const SizedBox(height: 8),
                     Text(s.guestBody, textAlign: TextAlign.center, style: Rave.body(color: context.rc.muted)),
                     const SizedBox(height: 22),
@@ -232,6 +247,51 @@ class _Row extends StatelessWidget {
                 PlayFab(size: 32, playKey: key, semantic: '${app.s.play} $title', onPlay: onPlay ?? () => playMedia(context, playKind!, playId!)),
               ],
             ]),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Titik masuk Unduhan di Pustaka (di balik OfflineGate): baris berlabel + jumlah lagu & ukuran, seperti "Liked Songs".
+class _DownloadsEntry extends StatelessWidget {
+  const _DownloadsEntry();
+  @override
+  Widget build(BuildContext context) {
+    final app = App.of(context);
+    final s = app.s;
+    final rc = context.rc;
+    return ListenableBuilder(
+      listenable: app.offline,
+      builder: (context, _) {
+        final n = app.offline.records.length;
+        final busy = app.offline.active.length;
+        final sub = n == 0 && busy == 0 ? s.dlEntryEmpty : '${s.songs(n)} · ${formatBytes(app.offline.totalBytes)}${busy > 0 ? ' · ${s.dlPhaseFile} ($busy)' : ''}';
+        return Semantics(
+          button: true,
+          label: '${s.dlDownloaded}: $sub',
+          excludeSemantics: true,
+          child: InkWell(
+            key: const ValueKey('lib-downloads'),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DownloadsScreen())),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: Rave.tap),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: Row(children: [
+                  Container(width: 40, height: 40, color: rc.raised, child: Icon(Icons.download_done_rounded, color: rc.accent)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(s.dlDownloaded, maxLines: 1, overflow: TextOverflow.ellipsis, style: Rave.body(size: 15, weight: FontWeight.w700)),
+                      Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: Rave.body(size: 12.5, color: rc.muted)),
+                    ]),
+                  ),
+                  Icon(Icons.chevron_right_rounded, color: rc.muted),
+                ]),
+              ),
+            ),
           ),
         );
       },

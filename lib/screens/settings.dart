@@ -120,7 +120,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ];
         final any = sections.any((x) => x.visible) || (q.isNotEmpty && settingsMatch(q, [s.logout, s.deleteAccount, 'logout keluar hapus delete']));
         return Scaffold(
-          appBar: AppBar(title: Text(s.settings.toUpperCase(), style: Rave.poster(26))),
+          appBar: AppBar(title: FitTitle(s.settings, size: 26, minSize: 18)),
           body: ListView(physics: raveVerticalPhysics, padding: const EdgeInsets.fromLTRB(16, 4, 16, 48), children: [
             _SearchField(controller: _search, hint: s.searchSettings, clearLabel: s.close, onChanged: () => setState(() {})),
             if (q.isEmpty) ...[
@@ -167,14 +167,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       icon: Icons.person_rounded,
       query: q,
       rows: [
-        SettingsRow(
-          icon: Icons.edit_outlined,
-          label: s.editProfile,
-          desc: s.editProfileHint,
-          keywords: 'profile profil edit foto photo avatar bio nama name kota city social ${u.displayName}',
-          onTap: () => openProfile(context),
-          chevron: true,
-        ),
         SettingsRow(
           key: const ValueKey('verify-row'),
           leading: SizedBox(width: 34, height: 34, child: Center(child: VerifiedBadge(size: 28, dim: !badge))),
@@ -419,7 +411,11 @@ class _ProfileCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(user.email, maxLines: 1, overflow: TextOverflow.ellipsis, style: Rave.body(size: 12.5, color: rc.muted)),
                 const SizedBox(height: 8),
-                _PlanTag(premium: user.premium, label: user.premium ? s.premiumActive : s.free),
+                Wrap(spacing: 10, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  _PlanTag(premium: user.premium, label: user.premium ? s.premiumActive : s.free),
+                  // Satu-satunya jalur Edit profil di Pengaturan: kartu ini (label eksplisit, bukan hanya chevron).
+                  Text(s.editProfile, maxLines: 1, overflow: TextOverflow.ellipsis, style: Rave.body(size: 12.5, weight: FontWeight.w700, color: rc.accent)),
+                ]),
               ]),
             ),
             Icon(Icons.chevron_right_rounded, color: rc.muted),
@@ -576,7 +572,7 @@ class _SubPage extends StatelessWidget {
   final List<Widget> children;
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(title.toUpperCase(), style: Rave.poster(24))),
+        appBar: AppBar(title: FitTitle(title, size: 24, minSize: 17)),
         body: ListView(physics: raveVerticalPhysics, padding: const EdgeInsets.fromLTRB(16, 0, 16, 40), children: [
           if (intro != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(intro!, style: Rave.body(size: 13, color: context.rc.muted, height: 1.4))),
           ...children,
@@ -1056,7 +1052,7 @@ class _GuestSettings extends StatelessWidget {
     final s = App.of(context).s;
     final rc = context.rc;
     return Scaffold(
-      appBar: AppBar(title: Text(title.toUpperCase(), style: Rave.poster(26))),
+      appBar: AppBar(title: FitTitle(title, size: 26, minSize: 18)),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -1075,7 +1071,7 @@ class _GuestSettings extends StatelessWidget {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Icon(Icons.lock_person_rounded, size: 36, color: rc.accent),
                     const SizedBox(height: 12),
-                    Text(s.settingsGuestTitle.toUpperCase(), style: Rave.poster(30)),
+                    FitTitle(s.settingsGuestTitle, size: 30, minSize: 22),
                     const SizedBox(height: 8),
                     Text(s.settingsGuestBody, style: Rave.body(size: 14, color: rc.muted, height: 1.4)),
                     const SizedBox(height: 20),

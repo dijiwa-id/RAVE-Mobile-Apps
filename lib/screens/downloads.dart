@@ -20,7 +20,7 @@ class DownloadsScreen extends StatelessWidget {
     final off = app.offline;
     return Scaffold(
       appBar: AppBar(
-        title: Text(s.downloads.toUpperCase(), style: Rave.poster(28)),
+        title: FitTitle(s.downloads, size: 28, minSize: 20),
         actions: [
           ListenableBuilder(
             listenable: off,

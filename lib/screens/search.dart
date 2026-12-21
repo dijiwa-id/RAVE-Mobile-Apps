@@ -46,7 +46,7 @@ class _SearchScreenState extends State<SearchScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(s.search.toUpperCase(), style: Rave.poster(40)),
+              FitTitle(s.search, size: 40, minSize: 28),
               const SizedBox(height: 12),
               TextField(
                 controller: _ctl,
@@ -63,6 +63,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   suffixIcon: q.isEmpty
                       ? null
                       : IconButton(
+                          tooltip: s.clearSearch,
                           icon: const Icon(Icons.close_rounded, color: Rave.ink),
                           onPressed: () {
                             _ctl.clear();

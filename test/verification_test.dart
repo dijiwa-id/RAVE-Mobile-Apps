@@ -139,7 +139,8 @@ void _suite() {
       app.api.user = _me('VERIFIED', verified: true, name: 'QA Rave');
       await _pump(t, app, const SettingsScreen(), width: w, height: 1400);
       expect(find.text('QA Rave'), findsOneWidget);
-      expect(find.text('Edit profil'), findsOneWidget);
+      expect(find.text('Edit profil'), findsOneWidget); // satu jalur: label di kartu profil
+      expect(find.byIcon(Icons.edit_outlined), findsNothing);
       expect(find.text('Verifikasi akun'), findsOneWidget);
       expect(find.text('Terverifikasi sejak 10 Nov 2026'), findsOneWidget);
       // Avatar, samping nama (kartu profil) & ikon baris verifikasi (tidak pudar).

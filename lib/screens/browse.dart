@@ -121,7 +121,7 @@ class _BrowseGridState extends State<BrowseGrid> {
         ];
         return CustomScrollView(slivers: [
           SliverToBoxAdapter(
-            child: Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 12), child: Text(s.browseAll.toUpperCase(), style: Rave.poster(24))),
+            child: Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 12), child: FitTitle(s.browseAll, size: 24, minSize: 18)),
           ),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
@@ -284,7 +284,7 @@ class _PodcastsScreenState extends State<PodcastsScreen> {
   Widget build(BuildContext context) {
     final s = App.of(context).s;
     return Scaffold(
-      appBar: AppBar(title: Text((fiction ? s.storiesTab : s.podcasts).toUpperCase(), style: Rave.poster(26)), backgroundColor: context.rc.canvas),
+      appBar: AppBar(title: FitTitle(fiction ? s.storiesTab : s.podcasts, size: 26, minSize: 18), backgroundColor: context.rc.canvas),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),

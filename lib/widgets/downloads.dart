@@ -21,6 +21,9 @@ String downloadFailureText(S s, DownloadFailure f) {
   return f.message.isEmpty ? s.dlFailed : f.message;
 }
 
+/// Dipasang Shell: membuka layar Unduhan di tab aktif (dipakai toast & bilah progres).
+VoidCallback? openDownloads;
+
 /// Unduh lagu untuk offline, atau hapus unduhannya bila sudah ada. Hanya Premium (server tetap pemutus akhir).
 Future<void> toggleTrackDownload(BuildContext context, Track t) async {
   final app = App.read(context);
@@ -35,6 +38,8 @@ Future<void> toggleTrackDownload(BuildContext context, Track t) async {
     showToast(context, s.dlPremiumOnly, kind: ToastKind.info);
     return;
   }
+  // Umpan balik langsung: unduhan berjalan di latar (progres tampil di bilah di atas tab & di layar Unduhan).
+  showToast(context, s.dlStarted(t.title), kind: ToastKind.info, image: t.coverUrl, action: ToastAction(s.dlSeeProgress, () => openDownloads?.call()));
   try {
     await off.download(kind: 'track', id: t.id, title: t.title, subtitle: t.artist.name, durationMs: t.durationMs, imageUrl: t.coverUrl, artistKey: t.artist.slug, releaseId: t.releaseId);
     if (context.mounted) showToast(context, s.dlDone(t.title), kind: ToastKind.ok, image: t.coverUrl);

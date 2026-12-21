@@ -181,6 +181,7 @@ class S {
   String get premium => 'Premium';
   String get addQueue => _('Tambah ke antrean', 'Add to queue');
   String addedQueue(String t) => _('$t masuk antrean', '$t added to queue');
+  String get moreActions => _('Aksi lainnya', 'More actions');
   String get like => _('Sukai', 'Like');
   String get unlike => _('Hapus dari Lagu yang Disukai', 'Remove from Liked Songs');
   String get goArtist => _('Lihat artis', 'Go to artist');
@@ -272,6 +273,14 @@ class S {
   // Unduhan offline (ADR-0004)
   String get downloads => _('Unduhan', 'Downloads');
   String get dlDownload => _('Unduh untuk offline', 'Download for offline');
+  String get dlEntryEmpty => _('Belum ada lagu — unduh dari menu titik tiga', 'Nothing yet — download from the three-dot menu');
+  String get dlOffline => _('Offline', 'Offline');
+  String get dlSavedOffline => _('Tersimpan offline', 'Saved offline');
+  String get dlBannerOpen => _('Buka Unduhan', 'Open Downloads');
+  String dlStarted(String t) => _('Mengunduh “$t”…', 'Downloading “$t”…');
+  String get dlSeeProgress => _('Lihat', 'View');
+  String get dlStripMore => _('lainnya', 'more');
+  String get dlOpenDownloads => _('Buka Unduhan', 'Open Downloads');
   String get dlRemove => _('Hapus unduhan', 'Remove download');
   String get dlDownloaded => _('Terunduh', 'Downloaded');
   String get dlEmptyTitle => _('Belum ada unduhan', 'No downloads yet');
@@ -450,6 +459,7 @@ class S {
   String get toastOk => _('Beres!', 'Done!');
   String get toastErr => _('Waduh', 'Oops');
   String get toastInfo => _('Catat', 'Heads up');
+  String get clearSearch => _('Hapus pencarian', 'Clear search');
   String get close => _('Tutup', 'Close');
   String get undo => _('Urungkan', 'Undo');
   String get confirmKicker => _('Konfirmasi', 'Confirm');

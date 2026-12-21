@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../core/app_state.dart';
 import '../core/i18n.dart';
 import '../core/theme.dart';
+import 'cassette.dart';
 
 /// Gerak RAVE: terasa seperti stiker & tape deck (tekan-amblas, pegas, tepi pita memudar) — ringan & aman:
 /// tidak membangun ulang pohon besar per frame (child di-cache, transform/opacity saja), RepaintBoundary di
@@ -646,6 +648,19 @@ class RaveRefreshState extends State<RaveRefresh> with TickerProviderStateMixin 
   late final AnimationController _spin = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
   bool _dragging = false, _armed = false, _refreshing = false;
 
+  /// Sudut gulungan kaset (putaran): mengikuti tarikan, lalu [_spin] selama refresh; diam bila kurangi gerakan.
+  /// Hanya lapis gulungan yang dicat ulang (listenable painter).
+  final ValueNotifier<double> _reelTurns = ValueNotifier(0);
+
+  void _updateReel() => _reelTurns.value = _reduced ? 0 : (_refreshing ? _spin.value : (_pull.value / RaveRefresh.threshold).clamp(0.0, 1.0) * 1.5);
+
+  @override
+  void initState() {
+    super.initState();
+    _pull.addListener(_updateReel);
+    _spin.addListener(_updateReel);
+  }
+
   /// Untuk uji.
   bool get refreshing => _refreshing;
   double get pull => _pull.value;
@@ -656,6 +671,7 @@ class RaveRefreshState extends State<RaveRefresh> with TickerProviderStateMixin 
   void dispose() {
     _pull.dispose();
     _spin.dispose();
+    _reelTurns.dispose();
     super.dispose();
   }
 
@@ -750,12 +766,11 @@ class RaveRefreshState extends State<RaveRefresh> with TickerProviderStateMixin 
                   if (p <= 0.5 && !_refreshing) return const SizedBox.shrink();
                   final progress = (p / RaveRefresh.threshold).clamp(0.0, 1.0);
                   final label = _refreshing ? s.refreshing : (p >= RaveRefresh.threshold ? s.releaseToRefresh : s.pullToRefresh);
-                  final reel = _refreshing ? _spin.value : progress * 1.5;
-                  return Transform.translate(
+                                  return Transform.translate(
                     offset: Offset(0, top + min(p, 150) * 0.55 - 44 * (1 - progress)),
                     child: Opacity(
                       opacity: _refreshing ? 1 : progress,
-                      child: Center(child: _RefreshSticker(reel: reel, label: label, armed: _refreshing || p >= RaveRefresh.threshold)),
+                      child: Center(child: _RefreshSticker(reel: _reelTurns, label: label, armed: _refreshing || p >= RaveRefresh.threshold)),
                     ),
                   );
                 },
@@ -768,12 +783,16 @@ class RaveRefreshState extends State<RaveRefresh> with TickerProviderStateMixin 
   }
 }
 
-/// Stiker kaset kecil: badan ink bertepi, dua gulungan berjari-jari yang berputar ([reel] = putaran), label mono.
+/// Stiker kaset RAVE (lapis yang sama dengan pemutar/web `Cassette.tsx`): badan & kaca statis di RepaintBoundary,
+/// hanya lapis gulungan yang dicat ulang oleh [reel] (putaran). Rasio 400×256, lebar [width].
 class _RefreshSticker extends StatelessWidget {
   const _RefreshSticker({required this.reel, required this.label, required this.armed});
-  final double reel;
+  final ValueListenable<double> reel;
   final String label;
   final bool armed;
+
+  static const width = 64.0;
+
   @override
   Widget build(BuildContext context) => Semantics(
         liveRegion: true,
@@ -782,38 +801,21 @@ class _RefreshSticker extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
           decoration: BoxDecoration(color: Rave.ink, border: Border.all(color: Rave.ink, width: 2), boxShadow: const [BoxShadow(color: Color(0x66000000), offset: Offset(3, 3))]),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            SizedBox(width: 40, height: 24, child: CustomPaint(painter: _CassettePainter(reel, armed))),
+            ExcludeSemantics(
+              child: SizedBox(
+                key: const Key('refresh-cassette'),
+                width: width,
+                height: width * Cassette.aspect,
+                child: Stack(fit: StackFit.expand, children: [
+                  const RepaintBoundary(child: CustomPaint(painter: CassetteBodyPainter(shadow: false))),
+                  RepaintBoundary(child: CustomPaint(painter: CassetteReelsPainter(reel))),
+                  const RepaintBoundary(child: CustomPaint(painter: CassetteGlassPainter())),
+                ]),
+              ),
+            ),
             const SizedBox(width: 8),
             Text(label.toUpperCase(), style: Rave.label(size: 10, color: armed ? Rave.mustard : Rave.paper)),
           ]),
         ),
       );
-}
-
-class _CassettePainter extends CustomPainter {
-  _CassettePainter(this.turns, this.armed);
-  final double turns;
-  final bool armed;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final body = RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(2));
-    canvas.drawRRect(body, Paint()..color = armed ? Rave.mustard : const Color(0xFF3A363E));
-    final win = Rect.fromLTWH(size.width * 0.14, size.height * 0.22, size.width * 0.72, size.height * 0.5);
-    canvas.drawRect(win, Paint()..color = Rave.ink);
-    final r = size.height * 0.2;
-    for (final cx in [win.left + r * 1.3, win.right - r * 1.3]) {
-      final c = Offset(cx, win.center.dy);
-      canvas.drawCircle(c, r, Paint()..color = Rave.paper);
-      final spoke = Paint()
-        ..color = Rave.ink
-        ..strokeWidth = 1.4;
-      for (var k = 0; k < 3; k++) {
-        final a = turns * 2 * pi + k * 2 * pi / 3;
-        canvas.drawLine(c, c + Offset(cos(a), sin(a)) * r * 0.85, spoke);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_CassettePainter old) => old.turns != turns || old.armed != armed;
 }
