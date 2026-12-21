@@ -44,7 +44,7 @@ Butuh Flutter 3.47+ (Dart 3.13), JDK 17, Android SDK 36+.
 flutter pub get
 flutter analyze && flutter test
 # Server default dipasang saat build; pengguna dapat menggantinya di Pengaturan → Server.
-flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define=RAVE_API=http://<IP-LAN-PC>:8080
+flutter build apk --debug --dart-define=RAVE_API=http://<IP-LAN-PC>:8080   # HTTP hanya untuk debug; rilis wajib HTTPS
 ```
 
 - Emulator: `--dart-define=RAVE_API=http://10.0.2.2:8080` (10.0.2.2 = komputer host).
@@ -57,8 +57,9 @@ flutter build apk --release --split-per-abi --target-platform android-arm64 --da
 
 ## Sebelum rilis Play Store
 
-- `android/app/src/main/res/xml/network_security_config.xml`: **build uji internal mengizinkan HTTP** — ubah ke
-  `cleartextTrafficPermitted="false"` dan pakai server HTTPS.
+- HTTP hanya untuk build **debug** (`android/app/src/debug/res/xml/network_security_config.xml`); build rilis/profile
+  melarang cleartext (kecuali loopback `127.0.0.1`/`localhost` untuk proxy just_audio), jadi APK rilis wajib ke server HTTPS.
+  Unduhan offline mati kecuali build memakai `--dart-define=RAVE_OFFLINE=true`.
 - Kunci tanda tangan rilis sendiri (`android/app/build.gradle.kts` masih memakai kunci debug) + App Bundle (`flutter build appbundle`).
 - Verifikasi developer Android (wajib untuk sideload di Indonesia sejak 2026) atau distribusi lewat Play Store.
 - Kebijakan langganan Premium (billing Play) — lihat `../Development/docs/CLIENT-APPS.md` §2.3.

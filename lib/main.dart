@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -6,6 +8,7 @@ import 'core/app_state.dart';
 import 'core/appearance.dart';
 import 'core/settings.dart';
 import 'core/theme.dart';
+import 'offline/gate.dart';
 import 'player/player.dart';
 import 'screens/intro.dart';
 import 'widgets/motion.dart';
@@ -25,6 +28,8 @@ Future<void> main() async {
   final player = Player(api, settings);
   await player.init();
   final state = AppState(settings, api, player, Likes(api));
+  // Indeks unduhan offline: dimuat di latar; galat penyimpanan tidak boleh menghambat start.
+  if (OfflineGate.enabled) unawaited(state.offline.init().catchError((Object _) {}));
   runApp(RaveApp(state: state));
 }
 

@@ -8,6 +8,8 @@ import '../core/theme.dart';
 import '../player/player.dart';
 import '../screens/routes.dart';
 import 'common.dart';
+import '../offline/gate.dart';
+import 'downloads.dart';
 import 'feedback.dart';
 import 'motion.dart';
 import 'share_sheet.dart';
@@ -400,6 +402,9 @@ void showTrackMenu(BuildContext context, Track t) {
   showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    // Bawaan dibatasi 9/16 layar → item ke-7+ (mis. "Unduh untuk offline") meluap. Izinkan lebih tinggi & gulir.
+    isScrollControlled: true,
+    constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
     builder: (sheet) {
       final liked = app.likes.has(t.id);
       Widget item(IconData icon, String label, VoidCallback onTap) => ListTile(
@@ -411,7 +416,8 @@ void showTrackMenu(BuildContext context, Track t) {
             },
           );
       return SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(
             leading: Cover(t.coverUrl, size: 48),
             title: Text(t.title, style: Rave.body(size: 16, weight: FontWeight.w700)),
@@ -426,9 +432,11 @@ void showTrackMenu(BuildContext context, Track t) {
           }),
           item(Icons.person_rounded, s.goArtist, () => openItem(context, 'artist', t.artist.slug)),
           if (t.releaseId.isNotEmpty) item(Icons.album_rounded, s.goAlbum, () => openItem(context, 'release', t.releaseId)),
+          if (OfflineGate.enabled && app.api.authed) item(app.offline.has('track', t.id) ? Icons.download_done_rounded : Icons.download_rounded, app.offline.has('track', t.id) ? s.dlRemove : s.dlDownload, () => toggleTrackDownload(context, t)),
           if (shareEnabled(app)) item(shareIcon, s.share, () => showShareSheet(context, trackId: t.id, title: t.title, artist: t.artist.name, cover: t.coverUrl)),
           const SizedBox(height: 8),
-        ]),
+          ]),
+        ),
       );
     },
   );
