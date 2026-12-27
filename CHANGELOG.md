@@ -13,6 +13,11 @@ tag git `mobile-vX.Y.Z`. Kompatibel dengan API gateway RAVE `/v1`.
   bukan kunci non-ekspor Keystore. Putar lokal dicatat di log persisten untuk laporan `offline-plays` (unggah menyusul).
   Fitur mati kecuali build memakai `--dart-define=RAVE_OFFLINE=true` (default mati) dan Super Admin menyalakan `download.enabled`.
 
+### Diperbaiki
+- Lagu tidak lagi berhenti diam-diam saat tautan audio ditolak server atau putus di tengah lagu: pemutar membuat sesi baru dan lanjut
+  di posisi yang sama (maks 2 percobaan beruntun, lalu pesan galat). Pemulihan ini mati sejak `just_audio` 0.10 memindahkan galat ke
+  `errorStream`.
+
 ### Keamanan
 - Build rilis melarang HTTP (`cleartextTrafficPermitted=false`, kecuali loopback untuk proxy pemutar); HTTP hanya di build debug.
 - Cadangan Android dimatikan (`allowBackup=false`, aturan ekstraksi data Android 12+) agar unduhan & kunci perangkat tak ikut restore.

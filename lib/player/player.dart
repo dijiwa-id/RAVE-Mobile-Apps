@@ -268,7 +268,11 @@ class Player extends ChangeNotifier {
   Timer? _flushTimer;
   int _playedMs = 0, _lastProgressAt = 0;
   DateTime? _lastTick;
+  /// Pemulihan stream beruntun (maks 2); nol lagi pada item baru, coba ulang manual, atau setelah 15 dtk putar normal.
   int _recoveries = 0;
+
+  /// Pemuatan diminta langsung putar tetapi `play()` belum dipanggil → pemulihan tetap memutar, bukan berhenti di jeda.
+  bool _playPending = false;
   bool _premiumNotified = false;
   final _messages = StreamController<String>.broadcast();
   final _losslessNotified = <String>{};
@@ -436,6 +440,9 @@ class Player extends ChangeNotifier {
   @visibleForTesting
   Future<void> debugCompleted() => _onCompleted();
 
+  @visibleForTesting
+  void debugWire() => _wire();
+
   /// Langganan stream pemutar utama (diulang bila pemutar dibuat ulang tanpa efek).
   void _wire() {
     _subs.add(audio.playerStateStream.listen((st) {
@@ -450,7 +457,8 @@ class Player extends ChangeNotifier {
       notifyListeners();
     }));
     _subs.add(audio.positionStream.listen(_onPosition));
-    _subs.add(audio.playbackEventStream.listen((_) {}, onError: (Object e, StackTrace _) => _onStreamError()));
+    // just_audio ≥ 0.10: galat pemutaran hanya lewat errorStream (playbackEventStream.onError tidak lagi terpicu).
+    _subs.add(audio.errorStream.listen((_) => _onStreamError()));
   }
 
   void _onPosition(Duration p) {
@@ -472,6 +480,7 @@ class Player extends ChangeNotifier {
     }
     if (_playedMs - _lastProgressAt >= 15000) {
       _lastProgressAt = _playedMs;
+      _recoveries = 0;
       _queueEvent('progress');
     }
   }
@@ -560,12 +569,16 @@ class Player extends ChangeNotifier {
 
   /// [resume] > 0: pemulihan item yang sama (stream kedaluwarsa/putus) — lanjut dari posisi terakhir.
   /// [autoplay] false: pemulihan stream saat dijeda — muat ulang tanpa memutar (dan tanpa menahan foreground).
-  Future<void> _load(Playable item, {Duration resume = Duration.zero, bool autoplay = true}) =>
-      autoplay ? _holding(() => _loadInner(item, resume: resume, autoplay: true)) : _loadInner(item, resume: resume, autoplay: false);
+  Future<void> _load(Playable item, {Duration resume = Duration.zero, bool autoplay = true, bool recovering = false}) {
+    Future<void> run() => _loadInner(item, resume: resume, autoplay: autoplay, recovering: recovering);
+    return autoplay ? _holding(run) : run();
+  }
 
-  Future<void> _loadInner(Playable item, {required Duration resume, required bool autoplay}) async {
+  Future<void> _loadInner(Playable item, {required Duration resume, required bool autoplay, required bool recovering}) async {
     final gen = ++_loadGen;
-    final fresh = resume == Duration.zero;
+    _playPending = autoplay;
+    // Pemulihan di detik 0 bukan putar baru: hitungan percobaan tidak boleh kembali nol (sesi diminta tanpa henti).
+    final fresh = resume == Duration.zero && !recovering;
     unawaited(_endLocalPlay());
     _previewHandled = false;
     if (fresh) {
@@ -600,6 +613,7 @@ class Player extends ChangeNotifier {
       _publishItem();
       if (autoplay) {
         _focusPaused = false;
+        _playPending = false;
         unawaited(audio.play());
       }
       if (fresh) _queueEvent('start');
@@ -658,7 +672,7 @@ class Player extends ChangeNotifier {
     if (c == null || session == null) return;
     if (_recoveries < 2) {
       _recoveries++;
-      unawaited(_load(c, resume: audio.position, autoplay: audio.playing || _holdForeground));
+      unawaited(_load(c, resume: audio.position, autoplay: audio.playing || _holdForeground || _playPending, recovering: true));
       return;
     }
     error = _s.streamLost;
