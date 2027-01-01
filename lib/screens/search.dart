@@ -46,7 +46,7 @@ class _SearchScreenState extends State<SearchScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              FitTitle(s.search, size: 40, minSize: 28),
+              Text(s.search.toUpperCase(), style: Rave.poster(40)),
               const SizedBox(height: 12),
               TextField(
                 controller: _ctl,

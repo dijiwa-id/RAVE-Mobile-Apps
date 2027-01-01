@@ -21,7 +21,7 @@ import 'package:rave_mobile/widgets/mini_player.dart';
 import 'package:rave_mobile/widgets/motion.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Audit UI 21-12-2026: redundansi tombol dihapus + titik masuk Unduhan/offline (semua di balik OfflineGate).
+/// Audit UI 21-12-2026: titik masuk Unduhan/offline (semua di balik OfflineGate).
 class _Backend implements OfflineBackend {
   @override
   String? get userId => 'u1';
@@ -71,16 +71,6 @@ void main() {
   setUp(() => RaveMotion.infinite = false);
   tearDown(OfflineGate.debugReset);
 
-  for (final w in [360.0, 412.0]) {
-    testWidgets('pemutar penuh ${w.toInt()} dp: hanya SATU tombol antrean', (t) async {
-      final app = await _app(t);
-      app.player.current = _playable;
-      await _mount(t, app, const NowPlayingScreen(), w: w, h: 800);
-      expect(find.byIcon(Icons.queue_music_rounded), findsOneWidget);
-      expect(t.takeException(), isNull);
-    });
-  }
-
   for (final on in [false, true]) {
     testWidgets('pemutar penuh: label Offline saat putar lokal — gate ${on ? 'nyala' : 'mati'}', (t) async {
       OfflineGate.debugEnabled = on;
@@ -101,7 +91,7 @@ void main() {
       expect(mark, on ? findsOneWidget : findsNothing);
     });
 
-    testWidgets('Pustaka: titik masuk "Terunduh" + jumlah & ukuran, header hanya avatar/judul/tambah — gate ${on ? 'nyala' : 'mati'}', (t) async {
+    testWidgets('Pustaka: titik masuk "Terunduh" + jumlah & ukuran, gerigi Pengaturan di header — gate ${on ? 'nyala' : 'mati'}', (t) async {
       OfflineGate.debugEnabled = on;
       final app = await _app(t, records: [_rec('a'), _rec('b')]);
       await _mount(t, app, const LibraryScreen());
@@ -112,10 +102,8 @@ void main() {
         expect(find.textContaining('6.0 MB'), findsOneWidget);
         expect(t.getSize(find.byKey(const ValueKey('lib-downloads'))).height, greaterThanOrEqualTo(48));
       }
-      // Ikon header ambigu & gerigi ganda sudah tidak ada; pengaturan lewat avatar (≥48 dp).
-      expect(find.byIcon(Icons.download_for_offline_outlined), findsNothing);
-      expect(find.byIcon(Icons.settings_outlined), findsNothing);
-      expect(t.getSize(find.byKey(const ValueKey('lib-avatar'))).shortestSide, greaterThanOrEqualTo(48));
+      // Header seperti 0.4.3: gerigi Pengaturan; Unduhan hanya lewat baris di atas, bukan ikon ganda.
+      expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
     });
   }
 

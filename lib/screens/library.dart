@@ -36,33 +36,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
             child: Row(children: [
-              // Avatar = pintu ke Pengaturan/profil (menggantikan ikon gerigi ganda); tamu: hanya hiasan.
-              Semantics(
-                button: app.api.authed,
-                label: app.api.authed ? s.settings : null,
-                child: InkResponse(
-                  key: const ValueKey('lib-avatar'),
-                  onTap: app.api.authed ? () => openItem(context, 'settings', '') : null,
-                  radius: 28,
-                  child: SizedBox(
-                    width: Rave.tap,
-                    height: Rave.tap,
-                    child: Center(
-                      child: SizedBox(
-                        width: 36,
-                        height: 36,
-                        child: Stack(clipBehavior: Clip.none, children: [
-                          Cover(app.api.user?.avatarUrl, size: 34, round: true),
-                          if (app.api.user?.verified ?? false) const Positioned(right: -3, bottom: -3, child: VerifiedBadge(size: 15)),
-                        ]),
-                      ),
-                    ),
-                  ),
-                ),
+              SizedBox(
+                width: 36,
+                height: 36,
+                child: Stack(clipBehavior: Clip.none, children: [
+                  Cover(app.api.user?.avatarUrl, size: 34, round: true),
+                  if (app.api.user?.verified ?? false) const Positioned(right: -3, bottom: -3, child: VerifiedBadge(size: 15)),
+                ]),
               ),
-              const SizedBox(width: 4),
-              Expanded(child: FitTitle(s.yourLibrary, size: 34, minSize: 22)),
+              const SizedBox(width: 12),
+              Expanded(child: Text(s.yourLibrary.toUpperCase(), style: Rave.poster(34))),
               IconButton(tooltip: s.createPlaylist, onPressed: () => showCreateSheet(context), icon: const Icon(Icons.add_rounded, size: 28)),
+              if (app.api.authed) IconButton(tooltip: s.settings, onPressed: () => openItem(context, 'settings', ''), icon: const Icon(Icons.settings_outlined)),
             ]),
           ),
           RaveChoiceChips<String>(
@@ -83,7 +68,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Icon(Icons.library_music_rounded, size: 56, color: context.rc.accent),
                     const SizedBox(height: 16),
-                    FitTitle(s.guestTitle, size: 32, minSize: 22, textAlign: TextAlign.center),
+                    Text(s.guestTitle.toUpperCase(), textAlign: TextAlign.center, style: Rave.poster(32)),
                     const SizedBox(height: 8),
                     Text(s.guestBody, textAlign: TextAlign.center, style: Rave.body(color: context.rc.muted)),
                     const SizedBox(height: 22),

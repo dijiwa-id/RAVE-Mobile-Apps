@@ -259,7 +259,7 @@ Future<void> showServerSheet(BuildContext context) {
     builder: (sheet) => Padding(
       padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(sheet).bottom),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        FitTitle(s.server, size: 28, minSize: 20),
+        Text(s.server.toUpperCase(), style: Rave.poster(28)),
         const SizedBox(height: 6),
         Text(s.serverHint, style: Rave.body(size: 13, color: sheet.rc.muted)),
         const SizedBox(height: 14),
