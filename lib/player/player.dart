@@ -636,6 +636,8 @@ class Player extends ChangeNotifier {
       final pb = await off.open(item.kind, item.id);
       if (pb == null) return false;
       if (gen != _loadGen) return true;
+      await _applyLoudness(); // tanpa sesi → gain 0; jangan mewarisi gain lagu sebelumnya
+      if (gen != _loadGen) return true;
       await _setSource(OflAudioSource(pb.reader), resume);
       if (gen != _loadGen) return true;
       localPlayback = true;
