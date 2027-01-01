@@ -110,8 +110,7 @@ class NowPlayingScreen extends StatelessWidget {
                               ]),
                             ]),
                           ),
-                          // Antrean hanya lewat chip "Antrean" di bawah (satu titik masuk); spacer menjaga judul tetap di tengah.
-                          const SizedBox(width: DeckRound.diameter),
+                          DeckRound(semantic: s.queue, onTap: () => _sheet(context, const _QueueSheet()), icon: Icons.queue_music_rounded),
                         ]),
                       ),
                       // Sampul (+ piringan) selebar isi; di layar pendek mengecil mengikuti tinggi (tak pernah overflow).
@@ -141,7 +140,7 @@ class NowPlayingScreen extends StatelessWidget {
                         child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              FitTitle(c.title, key: const Key('np-title'), size: 34, minSize: 22, maxLines: 2),
+                              Text(c.title.toUpperCase(), key: const Key('np-title'), maxLines: 2, overflow: TextOverflow.ellipsis, style: Rave.poster(34)),
                               const SizedBox(height: 4),
                               GestureDetector(
                                 onTap: c.artistKey == null

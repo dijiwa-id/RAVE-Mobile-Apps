@@ -6,6 +6,8 @@ tag git `mobile-vX.Y.Z`. Kompatibel dengan API gateway RAVE `/v1`.
 
 ## [Unreleased]
 
+## [0.4.4] - 2027-01-01
+
 ### Ditambahkan
 - Unduhan offline Premium, irisan pertama (#1, ADR-0004): unduh lagu dari menu titik tiga, berkas terenkripsi `RAVEOFL1` + lisensi
   bertanda tangan terikat akun & perangkat, daftar & hapus di Pustaka → Unduhan, putar dari berkas lokal saat server tak terjangkau.
@@ -13,7 +15,14 @@ tag git `mobile-vX.Y.Z`. Kompatibel dengan API gateway RAVE `/v1`.
   bukan kunci non-ekspor Keystore. Putar lokal dicatat di log persisten untuk laporan `offline-plays` (unggah menyusul).
   Fitur mati kecuali build memakai `--dart-define=RAVE_OFFLINE=true` (default mati) dan Super Admin menyalakan `download.enabled`.
 
+### Diubah
+- **Tampilan kembali seperti 0.4.3**: tab Premium, judul layar, tombol antrean di pemutar, ikon Pengaturan di Pustaka, baris Edit
+  profil, dan stiker tarik-segarkan. Perubahan tampilan yang belum dirilis (tab Feed, judul satu baris) dilepas.
+- **Normalisasi volume menyala secara bawaan** (Rave-App #172), sama dengan web & desktop. Pilihan yang pernah diatur di
+  Pengaturan tetap dihormati.
+
 ### Diperbaiki
+- Lagu dari unduhan tidak lagi memakai koreksi volume lagu sebelumnya.
 - Lagu tidak lagi berhenti diam-diam saat tautan audio ditolak server atau putus di tengah lagu: pemutar membuat sesi baru dan lanjut
   di posisi yang sama (maks 2 percobaan beruntun, lalu pesan galat). Pemulihan ini mati sejak `just_audio` 0.10 memindahkan galat ke
   `errorStream`.

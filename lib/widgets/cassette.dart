@@ -1,7 +1,6 @@
 import 'dart:math';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
@@ -230,9 +229,8 @@ class CassetteBodyPainter extends CustomPainter {
 
 /// Lapis 2 (beranimasi): dua gulungan pita & hub bergigi, dipotong ke jendela. [turns] 0..1 = satu putaran.
 class CassetteReelsPainter extends CustomPainter {
-  /// [turns] boleh Animation (kaset pemutar) atau ValueNotifier dengan sudut eksternal (ikon tarik-segarkan).
   CassetteReelsPainter(this.turns) : super(repaint: turns);
-  final ValueListenable<double> turns;
+  final Animation<double> turns;
 
   static const left = Offset(140, 128), right = Offset(260, 128);
 

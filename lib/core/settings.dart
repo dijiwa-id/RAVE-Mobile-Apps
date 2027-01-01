@@ -102,8 +102,8 @@ class Settings extends ChangeNotifier {
   }
 
   // ---- Preferensi pemutar & tampilan di perangkat ini (sama dengan web stores/prefs.ts) ----
-  /// Normalisasi volume memakai `loudness_gain_db` sesi pemutaran.
-  bool get normalizeVolume => _p.getBool('normalize') ?? false;
+  /// Normalisasi volume memakai `loudness_gain_db` sesi pemutaran. Bawaan menyala; kunci hanya tersimpan bila pengguna memilih.
+  bool get normalizeVolume => _p.getBool('normalize') ?? true;
   /// Equalizer (khusus Premium; tetap dilewati untuk akun Gratis walau tersimpan aktif).
   bool get eqOn => _p.getBool('eqOn') ?? false;
   /// Preset equalizer terakhir (`flat`, `bass`, …) atau `custom`.
